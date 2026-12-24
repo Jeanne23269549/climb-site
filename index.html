@@ -47,6 +47,8 @@ label.t{display:block;font-weight:700;font-size:14px}
 #price{width:100%;font-size:1.8rem;font-weight:900;line-height:1.2;padding:3px 10px;background:#fff3e214;border:0;border-bottom:3px solid var(--gold);border-radius:3px 3px 0 0;font-variant-numeric:tabular-nums}
 .note{font-size:13px;color:var(--dim);margin:3px 0 0}
 .note.err{color:var(--up);font-weight:700}
+#own .t{margin-top:4px}#pass{width:100%;font-size:16px;padding:8px 10px;background:#fff3e214;border:0;border-bottom:3px solid var(--gold);color:inherit}
+#own form{display:flex;flex-wrap:wrap;gap:8px}#own form[hidden]{display:none}#own form>*{flex:1 1 100%}#own button:not(#reset){min-height:44px;background:var(--gold);color:var(--ink);border:0;border-radius:3px;font-weight:700}
 #reset{background:none;border:0;text-decoration:underline;padding:4px 0;font-size:14px}
 .up{color:var(--up)}.down{color:var(--down)}
 dl{margin:0;display:grid;gap:2px}
@@ -102,6 +104,7 @@ ul{list-style:none;margin:0;padding:0}
 #nlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px}
 #nlist button{background:none;border:0;padding:0;font-size:13px;text-align:left}
 #nlist canvas{width:100%;height:auto;aspect-ratio:1;display:block;margin-bottom:4px}
+.more{width:100%;min-height:44px;margin-top:14px;background:#443d61;border:0;border-radius:3px;font-weight:700;font-size:15px}
 #hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(440px,calc(100% - 16px));background:var(--ink);border-radius:4px;padding:14px 16px;text-align:center}
 .picking nav{display:none}
 dialog{border:0;border-radius:4px;background:var(--ink);color:var(--paper);padding:20px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);text-align:center}
@@ -137,11 +140,10 @@ dialog::backdrop{background:#0b0a14b8}
   <dl><div><dt>翻倍價</dt><dd id="goal"></dd></div><div><dt>爬升進度</dt><dd id="prog"></dd></div></dl>
   <div class="bar"><i id="bar"></i></div>
   <div class="acts"><button type="button" class="go" id="stick">貼便條紙</button><button type="button" id="wall">看便條紙<span id="nn"></span></button></div>
-  <details id="try"><summary>試算其他股價</summary>
-   <label class="t" for="price">股價（元）</label>
-   <input id="price" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" aria-describedby="pnote">
+  <details id="own" hidden open><summary>阿德專用</summary>
+   <form id="login"><label class="t" for="pass">管理密碼</label><input id="pass" type="password" autocomplete="current-password" maxlength="72" required><button>登入</button></form>
+   <form id="adjust" hidden><label class="t" for="price">股價（元）</label><input id="price" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" required><button>套用給所有人</button><button id="reset" type="button">恢復真實股價</button></form>
    <p class="note" id="pnote" role="status"></p>
-   <button id="reset" type="button">回到收盤價</button>
   </details>
  </section>
  <section id="crew" class="drawer" aria-label="山腳加油團" hidden>
@@ -156,6 +158,7 @@ dialog::backdrop{background:#0b0a14b8}
   </form>
   <h3 id="count"></h3>
   <ul id="list"></ul>
+  <button type="button" class="more" id="fmore" hidden>看更早的留言</button>
  </section>
 <section id="notes" class="drawer" aria-label="便條紙" hidden>
   <header><h2>貼便條紙</h2><button id="nshut" class="shut" type="button">關閉</button></header>
@@ -172,6 +175,7 @@ dialog::backdrop{background:#0b0a14b8}
   </form>
   <h3 id="ncount"></h3>
   <div id="nlist"></div>
+  <button type="button" class="more" id="nmore" hidden>看更早的便條紙</button>
  </section>
  <div id="hint" role="status" hidden><b id="hinttext"></b><div class="acts"><button type="button" id="auto">幫我貼在背包</button><button type="button" id="cancel">回去修改</button></div></div>
 </main>
@@ -188,7 +192,7 @@ dialog::backdrop{background:#0b0a14b8}
 <script>
 /* ===== 可以修改的設定 ===== */
 const CONFIG = {
-  avg: 681.74,              // 半山腰回本線；山頂是它的兩倍
+  avg: 681.74,              // 大本營回本線；翻倍價是它的兩倍，山會比翻倍價更高
   last: {date: '2026-12-24', close: 524, prev: 516},   // 抓不到股價時的備用資料
   supabaseUrl: 'https://mgwykrjzpujgfirvbycw.supabase.co',
   supabaseKey: 'sb_publishable_L2xpBPsLWsWjDpGA4W9Qlg_YhrDqzw_'   // 可公開的 publishable key；不要放 secret key
@@ -209,7 +213,7 @@ const ACCS = {beanie:'毛帽', scarf:'圍巾', shades:'墨鏡', bow:'蝴蝶結',
 const FACES = {happy:'開心', laugh:'大笑', wink:'眨眼', fired:'熱血'};
 const MAX = 30;
 /* 3D 場景會接上這些函式；沒有 3D 時介面照常運作 */
-const view = {price(){}, shot(){}, fans(){}, preview(){}, thumb(){ return ''; }, start(){}, from(){}, weather(){}, phase:'', shotName:'me', drawer:false, notes(){}, pick(){}, autoSpot(){ return [0, .7, .6, 0, 0, 1]; }};
+const view = {price(){}, shot(){}, fans(){}, preview(){}, thumb(){ return ''; }, start(){}, from(){}, weather(){}, phase:'', shotName:'me', drawer:false, notes(){}, pick(){}, veil(){}, autoSpot(){ return [0, .7, .6, 0, 0, 1]; }};
 </script>
 <script>
 try {
@@ -229,13 +233,16 @@ function noise(x, y, z){
 }
 const ridge = (x, y, z) => 1 - abs(noise(x, y, z) * 2 - 1);
 
-/* ---- 山形：高度 t（0＝0 元，1＝翻倍價）與角度決定半徑，所以高度和股價完全對應 ---- */
-const H = 100, CAMP = {t:.5, a:0, w:.36}, HIGH = {t:.8, a:.12, w:.5};
+/* ---- 山形：高度 t（0＝山腳，1＝山頂；翻倍價在 1/X 處，每 1 元的高度固定）與角度決定半徑，所以高度和股價完全對應 ---- */
+// 山至少是翻倍價的 1.9 倍高；股價更高時，下次開啟會長得更高
+const X = max(1.9, ...[CONFIG.last?.close, store.get('gw-quote')?.close, store.get('gw-manual')?.price].map(p => p > 0 && p <= 1e6 ? min(4, p / TOP * 1.6) : 0)), H = 100 * X, E = 1 / X;
+const hOf = p => { const g = p / TOP * E; return g <= .8 ? g : .8 + .15 * (1 - Math.exp((.8 - g) / .15)); };   // 接近山頂時放慢，永遠還有路可以爬
+const CAMP = {t:.5 * E, a:0, w:.36}, HIGH = {t:.8 * E, a:.12, w:.5}, DBL = {t:E, a:.24, w:.42};
 const axis = t => 5 * sin(PI * t);
-const shelf = (t, a, c, out, cut) => { const b = 1 - ss(c.w * .72, c.w, abs(a - c.a)); return b * (t < c.t ? ss(c.t - .1, c.t - .003, t) * out : -(1 - ss(c.t, c.t + .09, t)) * cut); };
-const KT = [0, .12, .25, .38, .5, .6, .72, .8, .9, 1], KA = [0, .32, -.12, -.24, .44, .3, -.25, -.56, .1, 0];
-const route = t => { let i = 0; while (i < 8 && t > KT[i + 1]) i++; return lerp(KA[i], KA[i + 1], ss(KT[i], KT[i + 1], t)); };
-const TOWERS = [[1.25, .7, .62, 23], [-1.42, .6, .6, 25], [2.35, .78, .55, 20], [-2.5, .66, .5, 23], [.86, .4, .8, 14], [-.78, .22, .9, 9]];   // 角度、塔尖高度、收窄速度、外凸
+const shelf = (t, a, c, out, cut) => { const b = 1 - ss(c.w * .72, c.w, abs(a - c.a)); return b * (t < c.t ? ss(c.t - .1 * E, c.t - .003 * E, t) * out : -(1 - ss(c.t, c.t + .09 * E, t)) * cut); };
+const up = k => E + (1 - E) * k, KT = [0, .12, .25, .38, .5, .6, .72, .8, .9, 1].map(k => k * E).concat([.18, .36, .54, .72, .88, 1].map(up)), KA = [0, .32, -.12, -.24, .44, .3, -.25, -.56, -.2, -.36, -.1, .4, -.2, .3, -.15, 0];
+const route = t => { let i = 0; while (i < KT.length - 2 && t > KT[i + 1]) i++; return lerp(KA[i], KA[i + 1], ss(KT[i], KT[i + 1], t)); };
+const TOWERS = [[1.3, .52, .62, 17], [-1.5, .42, .6, 18], [2.35, .66, .55, 17], [-2.5, .56, .5, 18], [.9, .27, .8, 11], [-.78, .13, .9, 7]];   // 角度、塔尖高度、收窄速度、外凸
 const GL = -.95, wrapA = x => x > PI ? x - 2 * PI : x < -PI ? x + 2 * PI : x;
 const towers = (t, a, n) => { let s = 0; for (const [c, h, k, o] of TOWERS) s = max(s, o * ss(0, .3, h - k * abs(wrapA(a - c)) - t + n)); return s; };
 function radius(t, a){
@@ -245,9 +252,9 @@ function radius(t, a){
   const big = (ridge(x * .045 + 3, y * .02, z * .045) - .55) * 17, mid = (ridge(x * .12, y * .055 + 9, z * .12) - .5) * 6;
   const fine = (noise(x * .42, y * .3, z * .42) - .5) * 2.2, s = (y / 6.5 + noise(x * .1, 1, z * .1) * 2) % 1, step = s < .22 ? 1 - ss(0, .22, s) : (s - .22) / .78;
   const chip = (ridge(x * .9, y * .5, z * .9) - .5) * .75;
-  const arete = (abs(((a * 7 / (2 * PI) + noise(y * .05, 4, 1) * .7 + 9) % 1) - .5) * 2 - .5) * 5.5 * min(1, b * 2.4) * (.35 + .65 * side), cut = Math.exp(-(((a - GL - sin(t * 9) * .05) / .13) ** 2)) * ss(.2, .32, t) * (1 - ss(.8, .9, t)) * 3.6;
+  const arete = (abs(((a * 7 / (2 * PI) + noise(y * .05, 4, 1) * .7 + 9) % 1) - .5) * 2 - .5) * 5.5 * min(1, b * 2.4) * (.35 + .65 * side), cut = Math.exp(-(((a - GL - sin(t * X * 9) * .05) / .085) ** 2)) * ss(.2, .32, t * X) * (1 - ss(.8, .9, t)) * 3.6;
   const calm = 1 - .72 * Math.exp(-(((a - route(clamp(t, 0, .985))) / .2) ** 2));
-  return r0 + arete * calm - cut + towers(t, a, (noise(x * .2, y * .1, z * .2) - .5) * .09) + k * (big + (mid + fine + (1 - step) * 1.5) * calm + chip * (.4 + .6 * calm)) + shelf(t, a, CAMP, 5, 4) + shelf(t, a, HIGH, 3.2, 1.6);
+  return r0 + arete * calm - cut + towers(t, a, (noise(x * .2, y * .1, z * .2) - .5) * .09) + k * (big + (mid + fine + (1 - step) * 1.5) * calm + chip * (.4 + .6 * calm)) + shelf(t, a, CAMP, 5, 4) + shelf(t, a, HIGH, 3.2, 1.6) + shelf(t, a, DBL, 4.5, 3);
 }
 const surf = (t, a, out = 0) => { const r = radius(t, a) + out; return V(axis(t) + sin(a) * r, t * H, cos(a) * r); };
 const groundY = (x, z) => {
@@ -295,10 +302,10 @@ const rockMat = line => toon({vertexColors: false}, `
  float hs=step(.62,fract((vW.y*1.6+vW.x*.9-vW.z*.6)*.9+n))*smoothstep(.56,.64,vn(vW*.5+3.));
  float near1=1.-smoothstep(.15,.6,px),near2=1.-smoothstep(.03,.12,px);
  c=mix(c,vec3(.09,.07,.13),min(1.,(1.-smoothstep(.012,.035+px*.12,crk))*.85*near1*mask+hs*.22*near2));
- float sn=smoothstep(.0,.05,N.y-1.34+uSnow*.75+vW.y*.0132*(1.-uSnow*.4)+(n-.5)*.35);
+ float sn=smoothstep(.0,.05,N.y-1.34+uSnow*.75+min(vW.y*.0132,1.04)*(1.-uSnow*.4)+(n-.5)*.35);
  c=mix(c,vec3(1.,.95,.92),sn);
  c=mix(mix(vec3(.24,.27,.17),vec3(.9,.9,.95),uSnow*.8),c,smoothstep(0.,9.,vW.y+n*5.));
- ${line ? `float ga=atan(vW.x-5.*sin(3.14159*vW.y*.01),vW.z)+.95-sin(vW.y*.09)*.05;float gm=smoothstep(.13,.1,abs(ga)+(n-.5)*.05)*smoothstep(25.,30.,vW.y+n*4.)*(1.-smoothstep(80.,88.,vW.y));
+ ${line ? `float ga=atan(vW.x-5.*sin(3.14159*vW.y/${H.toFixed(1)}),vW.z)+.95-sin(vW.y*.09)*.05;float gm=smoothstep(.09,.065,abs(ga)+(n-.5)*.05)*smoothstep(25.,30.,vW.y+n*4.)*(1.-smoothstep(${(H * .8).toFixed(1)},${(H * .9).toFixed(1)},vW.y));
  float cv=step(.62,fract(vW.y*.42+vn(vW*.5)*1.3));c=mix(c,mix(vec3(.80,.92,.97),vec3(.36,.62,.76),cv*.75+smoothstep(.5,.62,vn(vW*.8))*.25),gm);
  float d=1.-smoothstep(.13+px*.6,.2+px*1.1,abs(vW.y-50.05));c=mix(c,vec3(1.,.86,.5),d*step(.35,fract(atan(vW.x,vW.z)*24.)));` : ''}`);
 function mountain(nt, na){
@@ -309,11 +316,11 @@ function mountain(nt, na){
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 const add = (g, m, sh = true) => { const o = new T.Mesh(g, m); o.castShadow = o.receiveShadow = sh; S.add(o); return o; };
-add(mountain(small ? 220 : 320, small ? 240 : 360), rockMat(true));
+add(mountain(small ? 310 : 480, small ? 240 : 360), rockMat(true));
 const mg = mountain(90, 90), rm2 = rockMat(false);
-[[-122, -78, .74, 2], [128, -104, .7, 4], [-46, -190, .9, 1], [96, -235, .95, 3], [-215, -170, .88, 5]].forEach(([x, z, s, r]) => { const m = add(mg, rm2); m.position.set(x, -2, z); m.scale.set(s * 1.15, s, s * 1.15); m.rotation.y = r; });
+[[-122, -78, .74, 2], [128, -104, .7, 4], [-46, -190, .9, 1], [96, -235, .95, 3], [-215, -170, .88, 5]].forEach(([x, z, s, r]) => { const m = add(mg, rm2); m.position.set(x, -2, z); m.scale.set(s * .9, s * E, s * .9); m.rotation.y = r; });
 { // 瀑布：從冰河末端沿著岩壁落下
-  const pos = [], idx = [], n = 60; for (let i = 0; i <= n; i++) { const t = lerp(.275, .012, i / n), a = GL + sin(t * 9) * .05; for (const s of [-1, 0, 1]) { const p = surf(t, a + s * (.022 + .02 * i / n), .55 + (s ? 0 : .25)); pos.push(p.x, p.y, p.z); } if (i) for (const j of [0, 1]) { const q = i * 3 + j; idx.push(q - 3, q, q - 2, q - 2, q, q + 1); } }
+  const pos = [], idx = [], n = 60; for (let i = 0; i <= n; i++) { const t = lerp(.275, .012, i / n) * E, a = GL + sin(t * X * 9) * .05; for (const s of [-1, 0, 1]) { const p = surf(t, a + s * (.022 + .02 * i / n), .55 + (s ? 0 : .25)); pos.push(p.x, p.y, p.z); } if (i) for (const j of [0, 1]) { const q = i * 3 + j; idx.push(q - 3, q, q - 2, q - 2, q, q + 1); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   add(g, toon({vertexColors: false, side: T.DoubleSide}, `float w=vn(vec3(vW.x*2.2,vW.y*.3+uTime*7.,vW.z*2.2));if(w<.24)discard;vec3 c=mix(vec3(.55,.76,.86),vec3(.97,1.,1.),step(.47,w));`)); }
 { const g = new T.PlaneGeometry(1800, 1800, small ? 210 : 290, small ? 210 : 290); g.rotateX(-PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundY(p.getX(i), p.getZ(i)));
@@ -461,7 +468,7 @@ function tent(col, dark){
   return model([part(n(f(1, 4, 5, 1, 5, 2)), col), part(n(f(3, 0, 2, 3, 2, 5)), col), part(n(f(0, 1, 2)), col), part(n(f(4, 3, 5)), col),
     part(cone(.62, 1.5, 3), dark, 0, .74, d * .87, -.1, 0, 0, 1, 1, .25), part(cyl(.05, .05, .5, 5), '#efe0c8', 0, h + .1, d * .74)]);
 }
-const at = (c, a, back) => { const p = surf(c.t + .004, a, back); p.y = c.t * H; return p; };
+const at = (c, a, back) => { const p = surf(c.t + .004 * E, a, back); p.y = c.t * H; return p; };
 const campP = at(CAMP, 0, 4);
 put(tent('#c8503f', '#3d1a28'), at(CAMP, -.13, 3.2), .25, .95); put(tent('#d9793f', '#3d1a28'), at(CAMP, .15, 2.6), -.45, .8);
 const highP = at(HIGH, HIGH.a, 1.9); put(tent('#2f8f8c', '#123538'), highP, .3, .62);
@@ -474,11 +481,11 @@ const onG = (x, z) => V(x, groundY(x, z), z);
 const fires = [fireAt(at(CAMP, .01, 5.6)), fireAt(onG(-7, 91))];
 put(tent('#c99a35', '#3b2520'), onG(-13, 84), .7, 1.5); put(tent('#4d7d92', '#1c2a40'), onG(14, 83), -.7, 1.4);
 
-const topP = V(axis(1), H + .1, 0);
-put(model([part(cyl(.07, .09, 6.4, 6), '#4b332c', 0, 3.2), part(ball(1), '#f0b030', 0, 6.5, 0, 0, 0, 0, .18)]), topP.clone().add(V(.9, 0, -.4)));
+const topP = V(axis(1), H + .1, 0), dblP = at(DBL, DBL.a, 2.2);   // 山頂、翻倍價旗子
+put(model([part(cyl(.07, .09, 6.4, 6), '#4b332c', 0, 3.2), part(ball(1), '#f0b030', 0, 6.5, 0, 0, 0, 0, .18)]), dblP);
 const fc = document.createElement('canvas'); fc.width = 256; fc.height = 160; { const x = fc.getContext('2d'); x.fillStyle = '#d4362d'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#fff3e2'; x.font = '900 104px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('×2', 128, 88); }
 const ft = new T.CanvasTexture(fc); ft.colorSpace = T.SRGBColorSpace;
-const flag = new T.Mesh(new T.PlaneGeometry(3.6, 2.2, 12, 4).translate(1.8, 0, 0), new T.MeshBasicMaterial({map: ft, side: T.DoubleSide})); flag.position.copy(topP).add(V(.97, 5.2, -.4)); S.add(flag);
+const flag = new T.Mesh(new T.PlaneGeometry(3.6, 2.2, 12, 4).translate(1.8, 0, 0), new T.MeshBasicMaterial({map: ft, side: T.DoubleSide})); flag.position.copy(dblP).add(V(.07, 5.2, 0)); S.add(flag);
 const flag0 = flag.geometry.attributes.position.array.slice();
 
 /* 雲霧、山頂雪光、風雪 */
@@ -490,18 +497,18 @@ const mist = Array.from({length: 26}, (_, i) => {
   const s = new T.Sprite(new T.SpriteMaterial({map: mistT, color: i % 3 ? '#fbe3d2' : '#dfe3f3', transparent: true, depthWrite: false, opacity: .5})), a = i / 26 * 2 * PI, y = 10 + rnd() * 62;
   const w = 30 + rnd() * 40; s.scale.set(w, w * .36, 1); s.userData = {a, y, r: 52 + (1 - y / 100) * 26 + rnd() * 42, v: .004 + rnd() * .006}; S.add(s); return s; });
 for (let i = 0; i < 30; i++) { const s = new T.Sprite(new T.SpriteMaterial({map: mistT, transparent: true, depthWrite: false})), a = 1.05 + i / 30 * (2 * PI - 2.1), w = 70 + rnd() * 60; s.scale.set(w, w * .3, 1); s.userData = {a, y: 15 + rnd() * 17, r: 105 + rnd() * 110, v: 0, sea: rnd() * 6, o: .8}; S.add(s); mist.push(s); }
-for (let i = 0; i < 3; i++) { const s = new T.Sprite(new T.SpriteMaterial({map: mistT, transparent: true, depthWrite: false})), p = surf(.02, GL, 2 + i * 2); s.scale.set(15 + i * 5, 6 + i, 1); s.userData = {a: atan2(p.x, p.z), y: 2 + i * 1.5, r: hypot(p.x, p.z), v: 0, sea: i, o: .6}; S.add(s); mist.push(s); }
+for (let i = 0; i < 3; i++) { const s = new T.Sprite(new T.SpriteMaterial({map: mistT, transparent: true, depthWrite: false})), p = surf(.02 * E, GL, 2 + i * 2); s.scale.set(15 + i * 5, 6 + i, 1); s.userData = {a: atan2(p.x, p.z), y: 2 + i * 1.5, r: hypot(p.x, p.z), v: 0, sea: i, o: .6}; S.add(s); mist.push(s); }
 const glow = new T.Sprite(new T.SpriteMaterial({map: puff('rgba(255,236,200,.8)', [[128, 64, 62]]), blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: .4})); glow.position.copy(topP); glow.position.y -= 3; S.add(glow);
 const NF = 260, snow = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(Array.from({length: NF * 3}, () => (rnd() - .5) * 40), 3)), new T.PointsMaterial({color: '#fff6ea', size: .13, transparent: true, opacity: .75, depthWrite: false})); snow.frustumCulled = false; S.add(snow);
 
 /* ---- 登山路線：已爬的是繩索，沒爬的是粉筆點 ---- */
-const NR = 420, ropeC = new T.CatmullRomCurve3(Array.from({length: 140}, (_, i) => surf(i / 139 * .985, route(i / 139 * .985), .22)));
+const NR = floor(420 * X), ND = floor(130 * X), NC = floor(140 * X), ropeC = new T.CatmullRomCurve3(Array.from({length: NC}, (_, i) => surf(i / (NC - 1) * .985, route(i / (NC - 1) * .985), .22)));
 const ropeY = Array.from({length: NR}, (_, i) => ropeC.getPointAt((i + 1) / NR).y);
 const rope = add(new T.TubeGeometry(ropeC, NR, .05, 5), new T.MeshBasicMaterial({color: '#e0512f'}), false);
-const dotM = new T.InstancedMesh(ball(0), new T.MeshBasicMaterial({color: '#fff1d8'}), 130), dotO = new T.Object3D(); dotM.frustumCulled = false; S.add(dotM);
+const dotM = new T.InstancedMesh(ball(0), new T.MeshBasicMaterial({color: '#fff1d8'}), ND), dotO = new T.Object3D(); dotM.frustumCulled = false; S.add(dotM);
 function drawRoute(t){
   rope.geometry.setDrawRange(0, ropeY.filter(y => y < t * H).length * 30);
-  for (let i = 0; i < 130; i++) { const k = (i + 1) / 131 * .985; dotO.position.copy(surf(k, route(k), .15)); dotO.scale.setScalar(k > t + .02 ? .11 : 0); dotO.updateMatrix(); dotM.setMatrixAt(i, dotO.matrix); } dotM.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < ND; i++) { const k = (i + 1) / (ND + 1) * .985; dotO.position.copy(surf(k, route(k), .15)); dotO.scale.setScalar(k > t + .02 * E ? .11 : 0); dotO.updateMatrix(); dotM.setMatrixAt(i, dotO.matrix); } dotM.instanceMatrix.needsUpdate = true;
 }
 
 /* ---- 登山客：手腳會找岩點 ---- */
@@ -515,16 +522,16 @@ const limbs = [[-1, 1], [1, 1], [1, 0], [-1, 0]].map(([s, arm], i) => ({s, arm, 
 const UP = V(0, 1, 0), tmp = V(0, 0, 0), q = new T.Quaternion(), M = new T.Matrix4();
 const stretch = (m, a, b) => { tmp.subVectors(b, a); const l = tmp.length(); m.position.addVectors(a, b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(UP, tmp.normalize()); m.scale.set(K, l, K); };
 const me = {t: 0, from: 0, goal: 0, k: 1, d: 1, pos: V(0, 0, 0), out: V(0, 0, 1), right: V(1, 0, 0), up: V(0, 1, 0), price: CONFIG.price};
-const smoothR = (t, a) => (radius(clamp(t - .012, 0, 1), a) + radius(t, a) + radius(clamp(t + .012, 0, 1), a) + radius(t, a + .04) + radius(t, a - .04)) / 5;
+const smoothR = (t, a) => (radius(clamp(t - .012 * E, 0, 1), a) + radius(t, a) + radius(clamp(t + .012 * E, 0, 1), a) + radius(t, a + .04) + radius(t, a - .04)) / 5;
 const world = o => me.pos.clone().addScaledVector(me.right, o.x * K).addScaledVector(me.up, o.y * K).addScaledVector(me.out, o.z * K);
 const grip = o => { const p = world(o), t = clamp(p.y / H, 0, 1); return surf(t, atan2(p.x - axis(t), p.z), .07); };
 const lamp = new T.PointLight('#ffe9b8', 0, 15, 1.3), beam = new T.Sprite(new T.SpriteMaterial({map: puff('rgba(255,236,190,.9)', [[128, 64, 60]]), blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0})); beam.scale.set(2.2, 1.1, 1); S.add(lamp, beam);
 let summit = 0, from0 = null;
 function poseBody(){
-  const t = clamp(me.t, .012, .985), a = route(t), sm = (u, b) => { const r = smoothR(u, b); return V(axis(u) + sin(b) * r, u * H, cos(b) * r); };
-  const c = sm(t, a), up = sm(min(1, t + .018), a).sub(sm(max(0, t - .018), a)).normalize();
+  const t = clamp(me.t, .012 * E, .985), a = route(t), sm = (u, b) => { const r = smoothR(u, b); return V(axis(u) + sin(b) * r, u * H, cos(b) * r); };
+  const c = sm(t, a), up = sm(min(1, t + .018 * E), a).sub(sm(max(0, t - .018 * E), a)).normalize();
   me.out.set(sin(a), 0, cos(a)).addScaledVector(up, -(sin(a) * up.x + cos(a) * up.z)).normalize(); me.right.crossVectors(up, me.out).normalize(); me.up.copy(up).lerp(UP, .3).normalize(); me.out.crossVectors(me.right, me.up);
-  const reach = max(radius(t, a), radius(min(1, t + .01), a), radius(max(0, t - .01), a)) - smoothR(t, a);
+  const reach = max(radius(t, a), radius(min(1, t + .01 * E), a), radius(max(0, t - .01 * E), a)) - smoothR(t, a);
   me.pos.copy(c).addScaledVector(me.out, .62 * K + max(0, reach) * .8);
   summit = ss(.965, .998, me.t);
   if (summit > 0) { me.pos.lerp(V(axis(1) - .3, H + .1 + 1.56 * K, .9), summit); me.up.lerp(UP, summit).normalize(); me.out.lerp(V(.25, 0, -1), summit > .5 ? 1 : 0).normalize(); me.right.crossVectors(me.up, me.out).normalize(); me.out.crossVectors(me.right, me.up); }
@@ -550,7 +557,7 @@ function moveMe(dt, time){
   M.makeBasis(me.right, me.up, me.out); body.quaternion.setFromRotationMatrix(M); body.position.copy(me.pos); lamp.position.copy(world(V(0, 1.75, .75))); beam.position.copy(world(V(0, 1.55, -.42))); poseLimbs(dt, dt ? (me.t - t0) / dt : 0, time);
 }
 function snap(t){ me.t = me.goal = t; me.k = 1; poseBody(); for (const l of limbs) { l.to.copy(grip(l.rest)); l.pos.copy(l.to); l.from.copy(l.to); l.k = 1; } drawRoute(t); }
-view.price = p => { me.price = p; mePriceTag(); const g = min(1, p / TOP); if (!started) { if (from0 === null) snap(max(0, g - .055)); return; } if (still) return snap(g); me.from = me.t; me.goal = g; me.k = 0; me.d = clamp(abs(g - me.t) * 16, 1.8, 8); };
+view.price = p => { me.price = p; mePriceTag(); const g = hOf(p); if (!started) { if (from0 === null) snap(max(0, g - .055 * E)); return; } if (still) return snap(g); me.from = me.t; me.goal = g; me.k = 0; me.d = clamp(abs(g - me.t) * 16 * X, 1.8, 8); };
 
 /* ---- 加油團角色 ---- */
 let fanM = [], prev, gone = m => { S.remove(m); m.geometry.dispose(); };
@@ -595,7 +602,7 @@ function tap(x, y){
 
 /* ---- 標記 ---- */
 function mark(cls, text){ const e = document.createElement('div'), i = document.createElement('i'); e.className = 'mark ' + cls; i.textContent = text; e.append(i); $('marks').append(e); return e; }
-const tags = [['', `翻倍價 ${nf(TOP, 2)} 元`, () => topP.clone().add(V(0, 7.4, 0)), 0], ['', '大本營 回本線', () => campP.clone().add(V(-2, 3.4, 0)), 0], ['', '攻頂營', () => highP.clone().add(V(0, 1.9, 0)), HIGH.a], ['me', '', () => me.pos.clone().addScaledVector(UP, 2.15 * K + .1), null]]
+const tags = [['', `翻倍價 ${nf(TOP, 2)} 元`, () => dblP.clone().add(V(0, 7.4, 0)), DBL.a], ['', '大本營 回本線', () => campP.clone().add(V(-2, 3.4, 0)), 0], ['', '攻頂營', () => highP.clone().add(V(0, 1.9, 0)), HIGH.a], ['me', '', () => me.pos.clone().addScaledVector(UP, 2.15 * K + .1), null]]
   .map(([c, t, p, a]) => ({el: mark(c, t), p, a}));
 const mePriceTag = () => { tags[3].el.firstChild.textContent = pf(me.price) + ' 元'; };
 function pin(el, p, show){
@@ -604,17 +611,18 @@ function pin(el, p, show){
 }
 
 /* ---- 鏡頭 ---- */
+let veiled = true, veilK = 1; view.veil = on => { veiled = on; if (still) veilK = +on; };   // 山頂的霧：只有管理員登入後會散開
 const cam = {yaw: .3, pitch: -.16, dist: 165, tgt: V(0, 50, 0), ox: innerWidth > 760 ? -innerWidth * .2 : 0, oy: 0}; let mode = 'intro', started = false, fly = null, drag = V(0, 0, 1);
 const shots = {
   intro: () => ({yaw: .3, pitch: -.16, dist: C.aspect < 1 ? 205 : 165, tgt: V(0, C.aspect < 1 ? 40 : 55, 0), span: 9}),
   me: () => { const a = atan2(me.pos.x - axis(me.t), me.pos.z); return {yaw: (summit > .5 ? 0 : a) + .95, pitch: -.02, dist: C.aspect < 1 ? 9.6 : 10.5, tgt: me.pos.clone().addScaledVector(UP, .55), base: a, span: 1.15}; },
   camp: () => ({yaw: .5, pitch: .2, dist: 27, tgt: campP.clone().add(V(0, 2, 0)), base: 0, span: 1.2}),
   top: () => ({yaw: -.55, pitch: .12, dist: 25, tgt: topP.clone().add(V(.5, 1.4, 0)), span: 9}),
-  all: () => ({yaw: .24, pitch: -.1, dist: C.aspect < 1 ? 228 : 188, tgt: V(0, C.aspect < 1 ? 66 : 61, 0), span: 9}),
+  all: () => veiled ? {yaw: .24, pitch: -.1, dist: (C.aspect < 1 ? 262 : 236) + max(0, me.pos.y - 94) * .9, tgt: V(0, (C.aspect < 1 ? 82 : 84) + max(0, me.pos.y - 94) * .75, 0), span: 9} : {yaw: .24, pitch: -.06, dist: (C.aspect < 1 ? 2.2 : 1.72) * H, tgt: V(0, H * (C.aspect < 1 ? .5 : .56), 0), span: 9},
   stick: () => { const a = atan2(me.pos.x - axis(me.t), me.pos.z); return {yaw: (summit > .5 ? 0 : a) + .3, pitch: .12, dist: C.aspect < 1 ? 4.9 : 4.6, tgt: world(V(0, .72, .2)), base: a, span: 1.15}; },
   crew: () => ({yaw: .12, pitch: .1, dist: C.aspect < .8 ? 17 : 19, tgt: V(0, 3.2, 92), base: 0, span: .9})};
 view.shot = k => { mode = view.shotName = k; const s = shots[k](); fly = {k: 0, d: still ? .001 : k === 'me' && !started ? 5 : 2.2, y: cam.yaw, p: cam.pitch, r: cam.dist, t: cam.tgt.clone(), s}; drag.set(0, 0, 1); };
-view.from = p => { if (!started) { from0 = min(1, p / TOP); snap(from0); } };
+view.from = p => { if (!started) { from0 = hOf(p); snap(from0); } };
 view.start = () => { if (started) return; started = true; fly.d = still ? .001 : 5; view.price(me.price); if (!still) me.d = 6; };
 const pts = new Map(); let gap = 0, down = null;
 cv.addEventListener('pointerdown', e => { if (mode === 'intro') return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; down = pts.size === 1 ? [e.clientX, e.clientY] : null; });
@@ -624,7 +632,7 @@ cv.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p
   if (pts.size === 2) { const [a, b] = [...pts.values()], g = hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom(gap / g); gap = g; } });
 cv.addEventListener('pointerup', e => { if (down && hypot(e.clientX - down[0], e.clientY - down[1]) < 7) tap(e.clientX, e.clientY); down = null; });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { pts.delete(e.pointerId); gap = 0; });
-const zoom = k => { drag.z = clamp(drag.z * k, .4, 2.6); };
+const zoom = k => { drag.z = clamp(drag.z * k, .4, veiled && mode === 'all' ? 1.15 : 2.6); };
 cv.addEventListener('wheel', e => { e.preventDefault(); if (mode !== 'intro') zoom(Math.exp(e.deltaY * .0012)); }, {passive: false});
 addEventListener('keydown', e => { if (e.target.matches('input,textarea') || mode === 'intro') return; const d = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08]}[e.key]; if (d) { drag.x += d[0]; drag.y += d[1]; } });
 function moveCam(dt, time){
@@ -644,9 +652,9 @@ function moveCam(dt, time){
 
 /* ---- 後製：墨線、天空、空氣感、紙紋 ---- */
 const RT = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: small ? 2 : 4, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)});
-const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {tC: {value: RT.texture}, tD: {value: RT.depthTexture}, inv: {value: new T.Matrix4()}, cp: {value: V(0, 0, 0)}, px: {value: new T.Vector2()}, time: {value: 0}, sun: {value: SUN}, w: {value: 1}, disc: {value: DISC}, low: {value: new T.Color()}, hor: {value: new T.Color()}, mid: {value: new T.Color()}, top: {value: new T.Color()}, glo: {value: new T.Color()}, cld: {value: new T.Color()}, dcol: {value: new T.Color()}, stars: {value: 0}, cover: {value: 0}, fogK: {value: 1}, rain: {value: 0}, blow: {value: 0}, flash: {value: 0}, asp: {value: 1}},
+const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {tC: {value: RT.texture}, veil: {value: 110}, veilK: {value: 1}, tD: {value: RT.depthTexture}, inv: {value: new T.Matrix4()}, cp: {value: V(0, 0, 0)}, px: {value: new T.Vector2()}, time: {value: 0}, sun: {value: SUN}, w: {value: 1}, disc: {value: DISC}, low: {value: new T.Color()}, hor: {value: new T.Color()}, mid: {value: new T.Color()}, top: {value: new T.Color()}, glo: {value: new T.Color()}, cld: {value: new T.Color()}, dcol: {value: new T.Color()}, stars: {value: 0}, cover: {value: 0}, fogK: {value: 1}, rain: {value: 0}, blow: {value: 0}, flash: {value: 0}, asp: {value: 1}},
   vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 u;uniform sampler2D tC,tD;uniform mat4 inv;uniform vec3 cp,disc,low,hor,mid,top,glo,cld,dcol;uniform vec2 px;uniform float time,w,stars,cover,fogK,rain,blow,flash,asp;${NOISE}
+  fragmentShader: `varying vec2 u;uniform sampler2D tC,tD;uniform mat4 inv;uniform vec3 cp,disc,low,hor,mid,top,glo,cld,dcol;uniform vec2 px;uniform float veil,veilK,time,w,stars,cover,fogK,rain,blow,flash,asp;${NOISE}
   const float n=.5,f=1500.;
   float iz(vec2 o){return (f-(f-n)*texture2D(tD,u+o*px*w).r)/(n*f);}
   vec3 sky(vec3 d){float h=d.y;vec3 c=mix(low,hor,smoothstep(-.05,.08,h));c=mix(c,mid,smoothstep(.04,.36,h));c=mix(c,top,smoothstep(.3,.95,h));
@@ -654,15 +662,23 @@ const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms
   float star(vec3 d){vec3 p=d*170.,i=floor(p);float k=h31(i);return step(.991,k)*smoothstep(.42,.05,length(fract(p)-.5))*(.55+.45*sin(time*2.+k*900.));}
   void main(){
    vec4 q=inv*vec4(u*2.-1.,1.,1.);vec3 d=normalize(q.xyz/q.w-cp);float dr=texture2D(tD,u).r,c0=iz(vec2(0));
-   vec4 t=texture2D(tC,u);vec3 c;
+   vec4 t=texture2D(tC,u);vec3 c;vec3 P=vec3(0.,-1e3,0.);float z=1e5;
    if(dr>.99999){c=sky(d);c+=vec3(.9,.95,1.)*star(d)*stars*1.6*smoothstep(.02,.2,d.y);c=mix(c,dcol,smoothstep(.9982,.9987,dot(d,disc))*(1.-cover));vec3 p=vec3(d.xz/(abs(d.y)+.16)*1.3+time*.006,0.);float k=vn(p*vec3(1.,2.4,1.))*.6+vn(p*vec3(2.6,6.,1.)+4.)*.4;
     k+=cover*.16;c=mix(c,cld,(smoothstep(.54,.57,k)*.45+smoothstep(.64,.66,k)*.35)*smoothstep(.02,.2,d.y));c=c*(1.-t.a)+t.rgb;}
-   else{c=t.rgb;vec4 v=inv*vec4(u*2.-1.,dr*2.-1.,1.);vec3 P=v.xyz/v.w;float z=distance(P,cp);
+   else{c=t.rgb;vec4 v=inv*vec4(u*2.-1.,dr*2.-1.,1.);P=v.xyz/v.w;z=distance(P,cp);
     float e=max(abs(iz(vec2(1,0))+iz(vec2(-1,0))-2.*c0),abs(iz(vec2(0,1))+iz(vec2(0,-1))-2.*c0))/c0;
     float e2=max(abs(iz(vec2(1,1))+iz(vec2(-1,-1))-2.*c0),abs(iz(vec2(1,-1))+iz(vec2(-1,1))-2.*c0))/c0;
     float ink=smoothstep(.02,.07,max(e,e2*.7))*exp(-z*.0035);c=mix(c,vec3(.035,.026,.06),ink*.9);
     float lo=exp(-max(P.y,0.)*.035);float fog=1.-exp(-max(z-mix(165.,8.,min(1.,fogK-1.)),0.)*(.0011+.0030*lo)*fogK);fog=floor(fog*18.+vn(vec3(u*7.,time*.05)))/18.;
     vec3 fd=normalize(vec3(d.x,max(d.y,.05)*.5+.03,d.z));c=mix(c,sky(fd),clamp(fog,0.,.94));}
+   // 山頂雲霧：岩面依高度沒入霧中，山後的天空也一起蓋住，看不出輪廓
+   if(veilK>.01){vec2 A=vec2(2.5,0.);float s=dot(A-cp.xz,d.xz)/max(dot(d.xz,d.xz),.0001);vec3 Q=cp+d*s;
+    float nq=vn(vec3(Q.xy*.035,Q.z*.035+time*.05))*.65+vn(vec3(Q.xy*.09-time*.04,Q.z*.09))*.35,np=vn(P*.07+time*.04);
+    float hq=Q.y+(nq-.5)*34.,W=84.+max(hq-veil,0.)*1.7;
+    float m1=smoothstep(veil-3.,veil+15.,hq)*smoothstep(W,W*.35,length(Q.xz-A)+(nq-.5)*34.)*step(0.,s)*step(s-62.,z);
+    float m2=smoothstep(veil-2.,veil+11.,P.y+(np-.5)*12.)*step(length(P.xz-A),95.);
+    float m=max(m1,m2);m=mix(m,floor(m*7.+nq)/7.,.45);
+    vec3 fc=mix(hor,cld,.35+.4*smoothstep(.35,.65,nq))*(.93+.1*smoothstep(.4,.6,nq));c=mix(c,fc,clamp(m,0.,1.)*veilK);}
    // 雨絲與風雪（畫面層，跟著風斜飄）
    vec2 sp=vec2(u.x*asp,u.y);
    if(rain>.01)for(int i=0;i<3;i++){float f=float(i),s=17.+f*13.;vec2 r=vec2(sp.x+sp.y*.13,sp.y);r=vec2(r.x*s,r.y*s*.09+time*(2.6-f*.4)+h31(vec3(floor(r.x*s),f,3.))*9.);vec2 g=floor(r),q2=fract(r);float k=h31(vec3(g,f));
@@ -734,17 +750,17 @@ function frame(ms){
     stuck.forEach(({m}) => { const w = .1 + wx.storm * .4; m.quaternion.copy(m.userData.q); m.rotateX(-(.5 + .5 * sin(time * (2.2 + wx.storm * 9) + m.userData.o)) * w); });
     if (prev) prev.rotation.y = .15 + sin(time * .8) * .35;
   }
-  glow.scale.set(34 + sin(time) * 3, 17 + sin(time) * 1.5, 1); snow.position.copy(cam.tgt); snow.visible = cam.tgt.y > 25 && wx.rain < .5; prev && (prev.visible = mode === 'crew');
+  glow.visible = !veiled; glow.scale.set(34 + sin(time) * 3, 17 + sin(time) * 1.5, 1); snow.position.copy(cam.tgt); snow.visible = cam.tgt.y > 25 && wx.rain < .5; prev && (prev.visible = mode === 'crew');
   C.updateMatrixWorld();
-  if (frames % 2) { const sp = clamp(cam.dist * 1.05, 16, 135), o = sun.shadow.camera; sun.target.position.copy(cam.tgt); sun.position.copy(cam.tgt).addScaledVector(SUN, 190); if (abs(o.right - sp) > sp * .04) { o.left = o.bottom = -sp; o.right = o.top = sp; o.near = 1; o.far = 420; o.updateProjectionMatrix(); } R.shadowMap.needsUpdate = true; }
+  if (frames % 2) { const sp = clamp(cam.dist * 1.05, 16, veiled ? 135 : H * 1.1), o = sun.shadow.camera; sun.target.position.copy(cam.tgt); sun.position.copy(cam.tgt).addScaledVector(SUN, 320); if (abs(o.right - sp) > sp * .04) { o.left = o.bottom = -sp; o.right = o.top = sp; o.near = 1; o.far = 760; o.updateProjectionMatrix(); } R.shadowMap.needsUpdate = true; }
   R.setRenderTarget(RT); R.setClearColor(0, 0); R.render(S, C);
-  post.uniforms.inv.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse); post.uniforms.cp.value.copy(C.position); post.uniforms.time.value = still ? 0 : time;
+  post.uniforms.inv.value.multiplyMatrices(C.matrixWorld, C.projectionMatrixInverse); post.uniforms.cp.value.copy(C.position); veilK = still ? +veiled : lerp(veilK, +veiled, 1 - Math.exp(-dt * 2)); post.uniforms.veilK.value = veilK; post.uniforms.veil.value = max(110, me.pos.y + 16); post.uniforms.time.value = still ? 0 : time;
   R.setRenderTarget(null); R.render(PS, PC);
   const ui = mode !== 'intro', ca = atan2(C.position.x, C.position.z);
-  tags.forEach((t, i) => { let show = ui && mode !== 'crew'; if (t.a !== null && i) show &&= cos(ca - t.a) > .1; if (mode === 'stick') show = false; if (mode === 'me' && i !== 3) show &&= fly.k >= 1 && cam.dist > 18; pin(t.el, t.p(), show); });
+  tags.forEach((t, i) => { let show = ui && mode !== 'crew'; if (t.a !== null) show &&= cos(ca - t.a) > .1; if (mode === 'stick') show = false; if (mode === 'me' && i !== 3) show &&= fly.k >= 1 && cam.dist > 18; pin(t.el, t.p(), show); });
   fanM.forEach(f => pin(f.el, f.m.position.clone().setY(f.y - .2), mode === 'crew' && fly.k > .8));
 }
-size(); snap(.3); requestAnimationFrame(frame);
+size(); snap(.3 * E); requestAnimationFrame(frame);
 } catch (e) { console.error(e); $('fail').hidden = false; }
 </script>
 <script>
@@ -755,16 +771,18 @@ const tw = (d = 0) => new Date(Date.now() + 288e5 - d * 864e5);   // 用 UTC 欄
 const WX = {clear: '晴', rain: '下雨', storm: '暴風雪'};
 const wxOf = pct => pct >= 0 ? 'clear' : pct >= -3 ? 'rain' : 'storm';   // 漲或平盤放晴，跌 3% 以內下雨，更多是暴風雪
 const forced = new URLSearchParams(location.search).get('weather');
-let q = [store.get('gw-quote'), CONFIG.last].filter(good).sort((a, b) => a.date < b.date ? 1 : -1)[0], trying = false;
-const wx = () => Object.hasOwn(WX, forced) ? forced : wxOf((q.close / q.prev - 1) * 100);
+let q = [store.get('gw-quote'), CONFIG.last].filter(good).sort((a, b) => a.date < b.date ? 1 : -1)[0];
+// 阿德手動調整的股價：到下一次收盤為止有效
+let hand = store.get('gw-manual'); const manual = () => hand && hand.price > 0 && hand.date >= q.date ? hand : null, price = () => manual()?.price ?? q.close;
+const wx = () => Object.hasOwn(WX, forced) ? forced : wxOf((price() / q.prev - 1) * 100);
 const climb = p => { $('prog').textContent = nf(p / TOP * 100, 2) + '%'; $('bar').style.width = Math.min(100, p / TOP * 100) + '%'; view.price(p); };
-const when = () => { $('when').textContent = `${q.date} 收盤，台灣${view.phase ? '現在是' + view.phase : '時間'}，${WX[wx()]}`; };
+const when = () => { $('when').textContent = `${manual() ? '阿德手動調整' : q.date + ' 收盤'}，台灣${view.phase ? '現在是' + view.phase : '時間'}，${WX[wx()]}`; };
 view.onPhase = () => when();
 function show(){
-  const d = q.close - q.prev, sg = d > 0 ? '+' : d < 0 ? '-' : '';
-  $('close').textContent = pf(q.close) + ' 元'; $('chg').textContent = `${sg}${pf(Math.abs(d))}（${sg}${nf(Math.abs(d / q.prev * 100), 2)}%）`;
+  const d = price() - q.prev, sg = d > 0 ? '+' : d < 0 ? '-' : '';
+  $('close').textContent = pf(price()) + ' 元'; $('chg').textContent = `${sg}${pf(Math.abs(d))}（${sg}${nf(Math.abs(d / q.prev * 100), 2)}%）`;
   $('chg').className = d > 0 ? 'up' : d < 0 ? 'down' : '';
-  view.weather(wx()); when(); if (!trying) { view.from(q.prev); climb(q.close); }
+  view.weather(wx()); when(); view.from(q.prev); climb(price());
 }
 async function quote(){
   try {
@@ -777,17 +795,10 @@ $('goal').textContent = nf(TOP, 2) + ' 元';
 show(); quote();
 // 台股平日 13:30 收盤；今天的資料還沒到之前，每 10 分鐘看一次
 setInterval(() => { const t = tw(), m = t.getUTCHours() * 60 + t.getUTCMinutes(), wd = t.getUTCDay(); if (!document.hidden && wd > 0 && wd < 6 && m >= 815 && q.date < t.toISOString().slice(0, 10)) quote(); }, 6e5);
-$('price').addEventListener('input', e => {
-  const p = e.target.valueAsNumber, n = $('pnote');
-  if (!(p > 0 && p <= 1e6)) { n.className = 'note err'; n.textContent = '請輸入 0 到 1,000,000 之間的股價'; return; }
-  n.className = 'note'; n.textContent = '試算中，只有你看得到'; trying = true; climb(p);
-});
-const real = () => { trying = false; $('price').value = ''; $('pnote').className = 'note'; $('pnote').textContent = ''; climb(q.close); };
-$('reset').onclick = real;
-
 /* ---- 鏡頭 ---- */
 const SHOTS = {me:'登山客', camp:'大本營', top:'山頂', all:'全景', crew:'加油團'};
-$('nav').innerHTML = Object.entries(SHOTS).map(([k, t]) => `<button type="button" id="shot-${k}" data-k="${k}">${t}</button>`).join('');
+const navs = owner => $('nav').innerHTML = Object.entries(SHOTS).filter(([k]) => owner || k !== 'top').map(([k, t]) => `<button type="button" id="shot-${k}" data-k="${k}">${t}</button>`).join('');
+navs(false);
 function shot(k){
   document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
   $('crew').hidden = k !== 'crew'; $('notes').hidden = true; view.drawer = false; document.body.classList.toggle('crewing', k === 'crew');
@@ -800,7 +811,7 @@ $('start').onclick = () => { $('intro').classList.add('off'); $('intro').inert =
 /* ---- 山腳加油團：有設定 Supabase 就全站共享，否則存在這台裝置 ---- */
 const ok = f => f && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(COLORS, f.color) && Object.hasOwn(ACCS, f.acc) && Object.hasOwn(FACES, f.face) && typeof f.name === 'string' && typeof f.text === 'string';
 const NET = CONFIG.supabaseUrl && CONFIG.supabaseKey, LIMIT = 200;
-const hold = $('list'); let fans = [], total = 0, seen = '';
+const hold = $('list'); let fEnd = false, nEnd = false, fans = [], total = 0, seen = '';
 let visitor = store.get('gw-visitor'); if (!/^[0-9a-f]{32}$/.test(visitor)) { visitor = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set('gw-visitor', visitor); }
 const mine = new Set(store.get('gw-hearts') || []);
 async function rpc(fn, body){
@@ -808,7 +819,7 @@ async function rpc(fn, body){
   const d = await r.json().catch(() => null); if (!r.ok) throw new Error(d?.message || ''); return d;
 }
 async function load(){
-  if (NET) { const d = await rpc('list_cheers', {n: LIMIT}); fans = d.items.filter(ok); total = d.total; }
+  if (NET) { const d = await rpc('list_cheers', {n: LIMIT}); const lo = d.items[0]?.id ?? Infinity; fans = [...fans.filter(f => f.id < lo), ...d.items.filter(ok)]; total = d.total; }
   else { const a = store.get('gw-fans'); fans = Array.isArray(a) ? a.filter(ok) : []; total = fans.length; }
 }
 const sync = async () => { try { await load(); $('where').textContent = NET ? '所有人都看得到這裡的角色和留言，請不要留下個人資料。' : '角色和留言只會存在你這台裝置的瀏覽器。'; const k = JSON.stringify(fans); if (k !== seen) { seen = k; renderFans(); } } catch { $('where').textContent = '現在連不上留言，稍後會自動再試。'; if (!seen) renderFans(); } };
@@ -822,7 +833,7 @@ function renderFans(){
   const list = hold; list.textContent = '';
   $('count').textContent = `打氣留言（${nf(total)}）` + (total > MAX ? `，草地上是最新 ${MAX} 位` : '');
   if (!fans.length) list.append(mk('li', 'note', '草地還空著，等第一位加油團員。'));
-  view.fans(fans.slice(-MAX));
+  view.fans(fans.slice(-MAX)); $('fmore').hidden = !NET || fEnd || fans.length >= total;
   [...fans].reverse().forEach(f => {
     const li = mk('li', 'msg'), a = mk('img'), b = mk('div'), h = mk('button', 'heart'), t = mk('time', '', new Date(f.at).toLocaleString('zh-TW', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}));
     a.alt = KINDS[f.kind]; const src = view.thumb(f); if (src) a.src = src;
@@ -840,6 +851,11 @@ function renderFans(){
     li.append(a, b, h); list.append(li);
   });
 }
+$('fmore').onclick = async e => {
+  e.target.disabled = true;
+  try { const a = (await rpc('older_cheers', {before: fans[0].id})).filter(ok); if (!a.length) fEnd = true; fans = [...a, ...fans]; seen = JSON.stringify(fans); renderFans(); } catch { $('where').textContent = '更早的留言沒有載入，請再按一次。'; }
+  e.target.disabled = false;
+};
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('name').value.trim(), text = $('text').value.trim(), n = $('fnote'), go = e.submitter || $('form').querySelector('.go');
@@ -909,19 +925,40 @@ function openNote(id){ const f = notes.find(n => n.id === id); if (!f) return; d
 view.onNote = openNote; $('bigshut').onclick = () => $('big').close(); $('big').onclick = e => { if (e.target === $('big')) $('big').close(); };
 function renderNotes(){
   $('nn').textContent = `（${nf(nTotal)}）`; $('ncount').textContent = `大家的便條紙（${nf(nTotal)}）` + (nTotal > SHOWN ? `，身上是最新 ${SHOWN} 張` : ''); view.notes(notes.slice(-SHOWN), drawNote);
+  $('nmore').hidden = !NET || nEnd || notes.length >= nTotal;
   const l = $('nlist'); l.textContent = ''; if (!notes.length) l.append(mk('p', 'note', '還沒有便條紙，來貼第一張。'));
   [...notes].reverse().forEach(f => { const b = mk('button'), c = mk('canvas'); c.width = c.height = 192; drawNote(c, f); b.type = 'button'; b.setAttribute('aria-label', `放大看 ${f.name} 的便條紙，編號 ${f.id}`); b.append(c, mk('span', '', `${f.name} #${f.id}`)); b.onclick = () => openNote(f.id); l.append(b); });
 }
+$('nmore').onclick = async e => {
+  e.target.disabled = true;
+  try { const a = (await rpc('older_notes', {before: notes[0].id})).filter(okNote); if (!a.length) nEnd = true; notes = [...a, ...notes]; nSeen = notes.map(n => n.id).join() + '/' + nTotal; renderNotes(); } catch { $('nwhere').textContent = '更早的便條紙沒有載入，請再按一次。'; }
+  e.target.disabled = false;
+};
 async function syncNotes(){
   try {
-    if (NET) { const d = await rpc('list_notes', {after: notes.at(-1)?.id || 0}), live = new Set(d.ids); notes = [...notes.filter(n => live.has(n.id)), ...d.items.filter(okNote).filter(n => !notes.some(o => o.id === n.id))].slice(-KEEP); nTotal = d.total; }
+    if (NET) { const d = await rpc('list_notes', {after: notes.at(-1)?.id || 0}), live = new Set(d.ids); const lo = d.ids[0] ?? Infinity; notes = [...notes.filter(n => n.id < lo || live.has(n.id)), ...d.items.filter(okNote).filter(n => !notes.some(o => o.id === n.id))]; nTotal = d.total; }
     else { notes = (store.get('gw-notes') || []).filter(okNote).slice(-KEEP); nTotal = notes.length; }
     $('nwhere').textContent = NET ? '貼上後所有人都看得到，請不要留下個人資料。' : '便條紙只會存在你這台裝置的瀏覽器。'; const k = notes.map(n => n.id).join() + '/' + nTotal; if (k !== nSeen) { nSeen = k; renderNotes(); }
   } catch { $('nwhere').textContent = '現在連不上便條紙，稍後會自動再試。'; if (nSeen === '-') { nSeen = ''; renderNotes(); } }
 }
 syncNotes();
+/* ---- 阿德專用：網址加 ?owner 才會出現，密碼由資料庫檢查 ---- */
+async function syncPrice(){
+  if (!NET) return; try { const m = await rpc('get_manual', {}), old = JSON.stringify([hand?.price, hand?.date]); hand = m; store.set('gw-manual', m); if (JSON.stringify([m?.price, m?.date]) !== old) show(); } catch { /* 連不上時保留目前股價 */ }
+}
+syncPrice();
+if (new URLSearchParams(location.search).has('owner')) {
+  let pass = ''; const say = (t, bad) => { $('pnote').className = bad ? 'note err' : 'note'; $('pnote').textContent = t; };
+  const WHY = {unset: '還沒設定管理密碼，請先到 Supabase 設定', locked: '輸入錯誤太多次，請 15 分鐘後再試', wrong: '密碼不對，請再輸入一次'};
+  const ask = async (fn, body, btn) => { btn.disabled = true; let d; try { d = await rpc(fn, body); } catch { d = {}; } btn.disabled = false; if (!d.ok) say(WHY[d.why] || '沒有成功，請稍後再試一次', true); return d.ok; };
+  $('own').hidden = false;
+  $('login').onsubmit = async e => { e.preventDefault(); const v = $('pass').value; if (!await ask('owner_login', {p_pass: v}, e.submitter || $('login').querySelector('button'))) return; pass = v; $('pass').value = ''; $('login').hidden = true; $('adjust').hidden = false; navs(true); shot('all'); view.veil(false); say('已登入，你看得到完整的山。'); };
+  const apply = async (v, btn) => { if (!await ask('set_manual', {p_pass: pass, p_price: v, p_date: q.date}, btn)) return; await syncPrice(); shot('me'); say(v ? '已套用給所有人，下一次收盤會恢復真實股價。' : '已恢復真實股價。'); if (!v) $('price').value = ''; };
+  $('adjust').onsubmit = e => { e.preventDefault(); const v = $('price').valueAsNumber; if (!(v > 0 && v <= 1e6)) return say('請輸入 0 到 1,000,000 之間的股價', true); apply(v, $('adjust').querySelector('button')); };
+  $('reset').onclick = e => apply(null, e.target);
+}
 renderFans(); sync();
-if (NET) setInterval(() => { if (!document.hidden) { sync(); syncNotes(); } }, 25000);
+if (NET) setInterval(() => { if (!document.hidden) { sync(); syncNotes(); syncPrice(); } }, 25000);
 else addEventListener('storage', e => { if (e.key === 'gw-fans') sync(); });
 }
 </script>

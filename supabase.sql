@@ -105,3 +105,67 @@ end $$;
 
 revoke all on function public.list_notes(bigint), public.add_note(text,text,text,jsonb,real[]) from public;
 grant execute on function public.list_notes(bigint), public.add_note(text,text,text,jsonb,real[]) to anon, authenticated;
+
+-- ===== 阿德專用：手動調整股價 =====
+-- 設定或更換密碼：在 SQL Editor 執行 select public.set_owner_password('你的密碼');（至少 10 個字）
+create table if not exists public.owner_secret (id int primary key default 1 check (id = 1), hash text not null);
+create table if not exists public.owner_tries (src text not null, at timestamptz not null default now());
+create table if not exists public.manual_price (id int primary key default 1 check (id = 1), price numeric not null check (price > 0 and price <= 1000000), date date not null, at timestamptz not null default now());
+alter table public.owner_secret enable row level security;
+alter table public.owner_tries enable row level security;
+alter table public.manual_price enable row level security;
+revoke all on public.owner_secret, public.owner_tries, public.manual_price from anon, authenticated;
+
+create or replace function public.set_owner_password(p text) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  if char_length(p) < 10 or octet_length(p) > 72 then raise exception '密碼至少 10 個字，最多 72 位元組'; end if;
+  insert into public.owner_secret (id, hash) values (1, extensions.crypt(p, extensions.gen_salt('bf', 10))) on conflict (id) do update set hash = excluded.hash;
+  delete from public.owner_tries; return '密碼已設定';
+end $$;
+
+-- 回傳結果而不丟出錯誤，失敗紀錄才會留下
+create or replace function public.owner_login(p_pass text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare h json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json; s text; k text;
+begin
+  select hash into k from public.owner_secret where id = 1;
+  if k is null then return json_build_object('ok', false, 'why', 'unset'); end if;
+  s := md5('climb' || coalesce(h->>'cf-connecting-ip', split_part(h->>'x-forwarded-for', ',', 1), ''));
+  perform pg_advisory_xact_lock(6489);
+  delete from public.owner_tries where at < now() - interval '15 minutes';
+  if (select count(*) from public.owner_tries where src = s) >= 5 or (select count(*) from public.owner_tries) >= 100 then return json_build_object('ok', false, 'why', 'locked'); end if;
+  if octet_length(coalesce(p_pass, '')) between 1 and 72 and extensions.crypt(p_pass, k) = k then return json_build_object('ok', true); end if;
+  insert into public.owner_tries (src) values (s);
+  return json_build_object('ok', false, 'why', 'wrong');
+end $$;
+
+create or replace function public.set_manual(p_pass text, p_price numeric, p_date date) returns json
+language plpgsql security definer set search_path = '' as $$
+declare r json := public.owner_login(p_pass);
+begin
+  if not (r->>'ok')::boolean then return r; end if;
+  if p_price is null then delete from public.manual_price where id = 1; return r; end if;
+  if p_date is null or p_date > current_date + 1 then return json_build_object('ok', false, 'why', 'date'); end if;
+  insert into public.manual_price (id, price, date) values (1, p_price, p_date) on conflict (id) do update set price = excluded.price, date = excluded.date, at = now();
+  return r;
+end $$;
+
+create or replace function public.get_manual() returns json
+language sql stable security definer set search_path = '' as $$ select json_build_object('price', price, 'date', date) from public.manual_price where id = 1 $$;
+
+-- ===== 看更早的紀錄 =====
+create or replace function public.older_notes(before bigint) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', id, 'name', name, 'text', text, 'paper', paper, 'strokes', strokes, 'spot', spot, 'at', (extract(epoch from at) * 1000)::bigint) order by id), '[]'::json)
+  from (select * from public.notes where id < before order by id desc limit 60) n $$;
+
+create or replace function public.older_cheers(before bigint) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', c.id, 'kind', c.kind, 'color', c.color, 'acc', c.acc, 'face', c.face, 'name', c.name, 'text', c.text,
+    'at', (extract(epoch from c.at) * 1000)::bigint, 'hearts', (select count(*) from public.cheer_hearts h where h.cheer_id = c.id)) order by c.id), '[]'::json)
+  from (select * from public.cheers where id < before order by id desc limit 100) c $$;
+
+revoke all on function public.set_owner_password(text) from public, anon, authenticated;
+revoke all on function public.owner_login(text), public.set_manual(text, numeric, date), public.get_manual(), public.older_notes(bigint), public.older_cheers(bigint) from public;
+grant execute on function public.owner_login(text), public.set_manual(text, numeric, date), public.get_manual(), public.older_notes(bigint), public.older_cheers(bigint) to anon, authenticated;
