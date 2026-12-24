@@ -8,6 +8,8 @@
 
 預覽其他景色：網址後面加 `?time=night&weather=storm`。`time` 可用 dawn、day、dusk、night；`weather` 可用 clear、rain、storm。
 
+節日裝飾依台灣日期自動出現，預覽加 `?day=xmas`。`day` 可用 xmas、newyear、lunar、dragon、moon、pumpkin。
+
 ## 阿德調整股價
 
 1. 第一次使用：在 Supabase 的 SQL Editor 執行 `select public.set_owner_password('你的密碼');`（至少 10 個字，請不要把密碼寫進這個公開的專案）

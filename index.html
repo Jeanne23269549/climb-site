@@ -105,6 +105,7 @@ ul{list-style:none;margin:0;padding:0}
 #nlist button{background:none;border:0;padding:0;font-size:13px;text-align:left}
 #nlist canvas{width:100%;height:auto;aspect-ratio:1;display:block;margin-bottom:4px}
 .more{width:100%;min-height:44px;margin-top:14px;background:#443d61;border:0;border-radius:3px;font-weight:700;font-size:15px}
+#fest{color:var(--gold);font-weight:700}#fest:empty{display:none}
 #hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(440px,calc(100% - 16px));background:var(--ink);border-radius:4px;padding:14px 16px;text-align:center}
 .picking nav{display:none}
 dialog{border:0;border-radius:4px;background:var(--ink);color:var(--paper);padding:20px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);text-align:center}
@@ -135,7 +136,7 @@ dialog::backdrop{background:#0b0a14b8}
 <main id="ui" class="wait">
  <nav aria-label="鏡頭" id="nav"></nav>
  <section class="hud" aria-label="股價與進度">
-  <header><h2>阿德的環球晶之旅</h2><p class="sub" id="when" role="status">正在讀取收盤價</p></header>
+  <header><h2>阿德的環球晶之旅</h2><p class="sub" id="when" role="status">正在讀取收盤價</p><p class="sub" id="fest"></p></header>
   <div class="now"><b id="close"></b><span id="chg"></span></div>
   <dl><div><dt>阿德均價</dt><dd id="avg"></dd></div><div><dt>翻倍價</dt><dd id="goal"></dd></div><div><dt>爬升進度</dt><dd id="prog"></dd></div></dl>
   <div class="bar"><i id="bar"></i></div>
@@ -652,9 +653,9 @@ function moveCam(dt, time){
 
 /* ---- 後製：墨線、天空、空氣感、紙紋 ---- */
 const RT = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: small ? 2 : 4, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)});
-const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {tC: {value: RT.texture}, veil: {value: 110}, veilK: {value: 1}, tD: {value: RT.depthTexture}, inv: {value: new T.Matrix4()}, cp: {value: V(0, 0, 0)}, px: {value: new T.Vector2()}, time: {value: 0}, sun: {value: SUN}, w: {value: 1}, disc: {value: DISC}, low: {value: new T.Color()}, hor: {value: new T.Color()}, mid: {value: new T.Color()}, top: {value: new T.Color()}, glo: {value: new T.Color()}, cld: {value: new T.Color()}, dcol: {value: new T.Color()}, stars: {value: 0}, cover: {value: 0}, fogK: {value: 1}, rain: {value: 0}, blow: {value: 0}, flash: {value: 0}, asp: {value: 1}},
+const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {tC: {value: RT.texture}, met: {value: 0}, ma: {value: V(0, 1, 0)}, mb: {value: V(0, 1, 0)}, veil: {value: 110}, veilK: {value: 1}, tD: {value: RT.depthTexture}, inv: {value: new T.Matrix4()}, cp: {value: V(0, 0, 0)}, px: {value: new T.Vector2()}, time: {value: 0}, sun: {value: SUN}, w: {value: 1}, disc: {value: DISC}, low: {value: new T.Color()}, hor: {value: new T.Color()}, mid: {value: new T.Color()}, top: {value: new T.Color()}, glo: {value: new T.Color()}, cld: {value: new T.Color()}, dcol: {value: new T.Color()}, stars: {value: 0}, cover: {value: 0}, fogK: {value: 1}, rain: {value: 0}, blow: {value: 0}, flash: {value: 0}, asp: {value: 1}},
   vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 u;uniform sampler2D tC,tD;uniform mat4 inv;uniform vec3 cp,disc,low,hor,mid,top,glo,cld,dcol;uniform vec2 px;uniform float veil,veilK,time,w,stars,cover,fogK,rain,blow,flash,asp;${NOISE}
+  fragmentShader: `varying vec2 u;uniform sampler2D tC,tD;uniform mat4 inv;uniform float met;uniform vec3 ma,mb,cp,disc,low,hor,mid,top,glo,cld,dcol;uniform vec2 px;uniform float veil,veilK,time,w,stars,cover,fogK,rain,blow,flash,asp;${NOISE}
   const float n=.5,f=1500.;
   float iz(vec2 o){return (f-(f-n)*texture2D(tD,u+o*px*w).r)/(n*f);}
   vec3 sky(vec3 d){float h=d.y;vec3 c=mix(low,hor,smoothstep(-.05,.08,h));c=mix(c,mid,smoothstep(.04,.36,h));c=mix(c,top,smoothstep(.3,.95,h));
@@ -664,7 +665,8 @@ const post = new T.ShaderMaterial({depthTest: false, depthWrite: false, uniforms
    vec4 q=inv*vec4(u*2.-1.,1.,1.);vec3 d=normalize(q.xyz/q.w-cp);float dr=texture2D(tD,u).r,c0=iz(vec2(0));
    vec4 t=texture2D(tC,u);vec3 c;vec3 P=vec3(0.,-1e3,0.);float z=1e5;
    if(dr>.99999){c=sky(d);c+=vec3(.9,.95,1.)*star(d)*stars*1.6*smoothstep(.02,.2,d.y);c=mix(c,dcol,smoothstep(.9982,.9987,dot(d,disc))*(1.-cover));vec3 p=vec3(d.xz/(abs(d.y)+.16)*1.3+time*.006,0.);float k=vn(p*vec3(1.,2.4,1.))*.6+vn(p*vec3(2.6,6.,1.)+4.)*.4;
-    k+=cover*.16;c=mix(c,cld,(smoothstep(.54,.57,k)*.45+smoothstep(.64,.66,k)*.35)*smoothstep(.02,.2,d.y));c=c*(1.-t.a)+t.rgb;}
+    k+=cover*.16;c=mix(c,cld,(smoothstep(.54,.57,k)*.45+smoothstep(.64,.66,k)*.35)*smoothstep(.02,.2,d.y));if(met>.01){vec3 ab=ma-mb;float h=clamp(dot(d-mb,ab)/max(dot(ab,ab),1e-6),0.,1.),l=length(d-mb-ab*h);c+=vec3(1.,.95,.82)*met*(smoothstep(.001+.0024*h,.0004,l)*h*h*2.6+exp(-l*170.)*h*h*h*.8);}
+    c=c*(1.-t.a)+t.rgb;}
    else{c=t.rgb;vec4 v=inv*vec4(u*2.-1.,dr*2.-1.,1.);P=v.xyz/v.w;z=distance(P,cp);
     float e=max(abs(iz(vec2(1,0))+iz(vec2(-1,0))-2.*c0),abs(iz(vec2(0,1))+iz(vec2(0,-1))-2.*c0))/c0;
     float e2=max(abs(iz(vec2(1,1))+iz(vec2(-1,-1))-2.*c0),abs(iz(vec2(1,-1))+iz(vec2(-1,1))-2.*c0))/c0;
@@ -734,13 +736,124 @@ function lightUp(time, dt){
 }
 view.weather = w => { weather = w; };
 
+/* ---- 節日：依台灣日期自動換裝，農曆節日用瀏覽器內建曆法換算；網址加 ?day=xmas 可預覽 ---- */
+const FEST = {xmas: '聖誕快樂', newyear: '新年快樂', lunar: '農曆春節快樂', dragon: '端午安康', moon: '中秋快樂', pumpkin: '萬聖節快樂'};
+function festOf(now = Date.now()){
+  const d = new Date(now + 288e5), n = (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  if (n >= 1215 && n <= 1226) return 'xmas'; if (n >= 1230 || n <= 102) return 'newyear'; if (n >= 1025 && n <= 1031) return 'pumpkin';
+  const lunar = t => { try { const p = new Intl.DateTimeFormat('en-u-ca-chinese', {month: 'numeric', day: 'numeric', timeZone: 'Asia/Taipei'}).formatToParts(new Date(t)), g = k => p.find(x => x.type === k)?.value; return /^\d+$/.test(g('month')) ? g('month') * 100 + +g('day') : 0; } catch { return 0; } };
+  const c = lunar(now); if (lunar(now + 864e5) === 101 || lunar(now + 1728e5) === 101 || c >= 101 && c <= 115) return 'lunar'; if (c >= 502 && c <= 505) return 'dragon'; if (c >= 813 && c <= 816) return 'moon'; return '';
+}
+const dayQ = FORCE.get('day'), fest = Object.hasOwn(FEST, dayQ) ? dayQ : festOf(); view.fest = FEST[fest] || '';
+const GOLD = '#f0b030', SNOWY = '#fbf8f4', CRIM = '#cf2f36', blinks = [];
+const bulbs = (pts, cols, r) => cols.forEach((c, k) => { const g = pts.filter((_, i) => i % cols.length === k).map(([x, y, z]) => part(ball(1), c, x, y, z, 0, 0, 0, r)); const m = new T.Mesh(T.mergeGeometries(g), new T.MeshBasicMaterial({vertexColors: true})); m.userData.k = k; blinks.push(m); pts.host.add(m); });
+function snowman(hat = CRIM){
+  const P = [], a = (...x) => P.push(part(...x));
+  a(sph(20, 14), SNOWY, 0, .8, 0, 0, 0, 0, .95, .86, .92); a(sph(20, 14), SNOWY, 0, 1.95, 0, 0, 0, 0, .68, .64, .66); a(sph(20, 14), SNOWY, 0, 2.85, 0, 0, 0, 0, .5, .48, .48);
+  for (const s of [-1, 1]) { a(sph(8, 6), '#231821', s * .17, 2.95, .44, 0, 0, 0, .06, .075, .04); a(sph(8, 6), '#f0a095', s * .3, 2.8, .39, 0, 0, 0, .08, .05, .03); a(pill(.045, .95), '#6a4632', s * 1.0, 2.25, 0, 0, 0, -s * 1.05); a(pill(.03, .25), '#6a4632', s * 1.42, 2.6, 0, 0, 0, -s * .3); a(sph(10, 8), hat, s * 1.5, 2.52, 0, 0, 0, 0, .15); }
+  a(cone(.075, .5, 10), '#ee8a2e', 0, 2.85, .68, PI / 2); for (let i = -2; i <= 2; i++) a(sph(6, 5), '#231821', i * .085, 2.66 + i * i * .014, .455, 0, 0, 0, .028); for (const y of [1.68, 1.98, 2.24]) a(sph(8, 6), '#231821', 0, y, .64 - abs(y - 1.95) * .2, 0, 0, 0, .06);
+  a(tor(.44, .13), '#2f8f6a', 0, 2.42, 0, PI / 2); a(rbox(.24, .75, .1, .04, 3), '#2f8f6a', .3, 2.05, .62, -.1, 0, .12); for (const y of [1.78, 1.9]) a(rbox(.25, .05, .11, .015, 2), SNOWY, .33, y, .64, -.1, 0, .12);
+  a(tube(.62, .62, .07, 22), '#2b2433', 0, 3.22, 0, -.08); a(tube(.37, .4, .6, 20), '#2b2433', 0, 3.52, -.03, -.08); a(tube(.405, .41, .13, 20), hat, 0, 3.32, -.01, -.08); return smodel(P);
+}
+function xmasTree(){
+  const P = [], g = new T.Group(), pts = []; pts.host = g; P.push(part(cyl(.35, .45, 1.4, 8), '#5a3527', 0, .7));
+  for (let i = 0; i < 5; i++) { const r = 2.6 - i * .45, y = 2.1 + i * 1.25; P.push(part(cone(r, 2.3, 12), i % 2 ? '#2f7050' : '#286246', 0, y, 0, 0, i)); P.push(part(cone(r * .62, .95, 12), SNOWY, 0, y + .72, 0, 0, i)); for (let k = 0; k < 11; k++) { const a = k / 11 * 2 * PI + i * .4; pts.push([sin(a) * r * .86, y - .92 + sin(k * 2.1) * .12, cos(a) * r * .86]); } }
+  for (const a of [0, 1, 2, 3, 4]) P.push(part(cone(.24, .85, 4), GOLD, sin(a * PI * .4) * .34, 8.75 + cos(a * PI * .4) * .34, 0, 0, 0, -a * PI * .4, 1, 1, .5)); P.push(part(ball(1), GOLD, 0, 8.75, 0, 0, 0, 0, .3));
+  g.add(smodel(P)); bulbs(pts, ['#ff5a4a', '#ffd35a', '#6fd0ff'], .17); return g;
+}
+const gift = (c, r) => { const P = [part(rbox(1.2, 1, 1.2, .06, 2), c, 0, .5), part(rbox(.2, 1.03, 1.23, .03, 2), r, 0, .5), part(rbox(1.23, 1.03, .2, .03, 2), r, 0, .5)]; for (const s of [-1, 1]) P.push(part(tor(.17, .06), r, s * .17, 1.15, 0, 0, 0, s * .4, 1.2, .8, 1)); return smodel(P); };
+function lanterns(w){   // 兩根竿子之間掛一排燈籠
+  const P = [], L = [], n = 5; for (const s of [-1, 1]) P.push(part(cyl(.08, .1, 4.4, 6), '#6a2f2a', s * w, 2.2)); let last;
+  for (let i = 0; i <= n + 1; i++) { const x = -w + 2 * w * i / (n + 1), y = 4.3 - sin(i / (n + 1) * PI) * .55; if (last) { const dx = x - last[0], dy = y - last[1]; P.push(part(cyl(.025, .025, hypot(dx, dy), 4), '#4a2a22', (x + last[0]) / 2, (y + last[1]) / 2, 0, 0, 0, atan2(-dx, dy))); } last = [x, y];
+    if (i && i <= n) { L.push(part(sph(14, 10), '#ff4a35', x, y - .62, 0, 0, 0, 0, .44, .37, .44)); for (let k = 0; k < 6; k++) L.push(part(tor(.44, .014), '#ff9a4a', x, y - .62, 0, 0, k * PI / 6, 0, 1, .84, 1)); for (const s of [-1, 1]) P.push(part(tube(.17, .17, .08), GOLD, x, y - .62 + s * .36)); for (const s of [-1, 0, 1]) P.push(part(pill(.018, .3), GOLD, x + s * .06, y - 1.22)); } }
+  const g = new T.Group(), m = new T.Mesh(T.mergeGeometries(L), new T.MeshBasicMaterial({vertexColors: true})); g.add(smodel(P), m); return g;
+}
+function pumpkin(){
+  const P = [], F = []; for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI; P.push(part(sph(12, 10), i % 2 ? '#e87b22' : '#d96a18', sin(a) * .38, .62, cos(a) * .38, 0, a, 0, .42, .62, .5)); } P.push(part(cyl(.08, .14, .4, 6), '#4d6b32', 0, 1.35, 0, .2));
+  for (const s of [-1, 1]) F.push(part(cone(.15, .22, 3), '#ffd860', s * .27, .85, .84, -.12, 0, 0, 1, 1, .3)); for (let i = -2; i <= 2; i++) F.push(part(box(.13, .12, .06), '#ffd860', i * .14, .48 + i * i * .035, .88 - abs(i) * .03, .05, i * .16, i % 2 ? .5 : -.4));
+  const g = new T.Group(); g.add(smodel(P), new T.Mesh(T.mergeGeometries(F), new T.MeshBasicMaterial({vertexColors: true}))); return g;
+}
+function zongzi(){
+  const P = [part(cone(1.3, 1.45, 4), '#7d8a3c', 0, .72, 0, 0, PI / 4), part(cone(1.18, 1.42, 4), '#939f4d', 0, .76, 0, 0, PI / 4 + .22), part(rbox(.62, .05, .95, .02, 2), '#6b7832', .52, .62, .3, .1, .3, -.95)];
+  for (const [y, z] of [[.36, .1], [.62, -.12], [.85, .1]]) P.push(part(new T.TorusGeometry((1.45 - y) * .9, .04, 5, 4), '#f0e2b8', 0, y, 0, PI / 2 + z));
+  for (const s of [-1, 1]) { P.push(part(tor(.2, .035), '#f0e2b8', s * .2, 1.5, 0, 0, 0, s * .5, 1.3, .8, 1)); P.push(part(sph(8, 6), '#231821', s * .2, .56, .76, 0, 0, 0, .07, .1, .05)); P.push(part(sph(8, 6), '#ef8f7e', s * .38, .43, .8, 0, 0, 0, .08, .05, .04)); }
+  P.push(part(tor(.08, .02, PI), '#231821', 0, .48, .82, 0, 0, PI)); return smodel(P);
+}
+function mooncake(){ const P = [part(tube(1, 1.05, .5, 28), '#c9853f', 0, .27), part(tor(.86, .06), '#a8652a', 0, .53, 0, PI / 2), part(tor(.4, .05), '#a8652a', 0, .53, 0, PI / 2)]; for (let i = 0; i < 14; i++) { const a = i / 14 * 2 * PI; P.push(part(sph(8, 6), '#d9984e', sin(a) * 1.02, .27, cos(a) * 1.02, 0, 0, 0, .16, .24, .16)); if (i % 2) P.push(part(sph(6, 5), '#a8652a', sin(a) * .62, .53, cos(a) * .62, 0, 0, 0, .1, .04, .1)); } return smodel(P); }
+const pomelo = () => { const P = [part(sph(18, 14), '#a9bd4e', 0, .85, 0, 0, 0, 0, .9, .85, .9), part(cone(.42, .7, 12), '#a9bd4e', 0, 1.75), part(cyl(.05, .07, .25, 5), '#5a4a2a', 0, 2.15), part(sph(10, 6), '#4f7a35', .28, 2.15, 0, 0, 0, -.4, .3, .04, .14)]; return smodel(P); };
+// 節日帽子戴在毛帽上緣，不蓋住貼在帽子上的便條紙
+const HATS = {
+  xmas: () => [part(cone(.225, .42, 16), CRIM, 0, 1.9, 0, 0, 0, -.12), part(cone(.12, .34, 12), '#b5272e', .14, 2.08, 0, 0, 0, -1.15), part(tor(.2, .055), SNOWY, 0, 1.71, 0, PI / 2), part(sph(10, 8), SNOWY, .31, 2.13, 0, 0, 0, 0, .075)],
+  newyear: () => [part(cone(.2, .55, 18), '#3f74b0', 0, 1.97), ...[0, 1, 2].map(i => part(tor(.165 - i * .055, .018), GOLD, 0, 1.79 + i * .15, 0, PI / 2)), part(sph(8, 6), GOLD, 0, 2.27, 0, 0, 0, 0, .07)],
+  lunar: () => [part(tube(.2, .205, .22, 20), CRIM, 0, 1.79), part(tube(.17, .19, .17, 20), CRIM, 0, 1.97, .03), part(tor(.205, .025), GOLD, 0, 1.7, 0, PI / 2), part(tor(.195, .018), GOLD, 0, 1.9, 0, PI / 2), part(rbox(.12, .1, .03, .012, 2), GOLD, 0, 1.8, .205), ...[-1, 1].map(s => part(rbox(.26, .08, .03, .014, 3), GOLD, s * .33, 1.79, .02, 0, 0, s * .15))],
+  dragon: () => [part(cone(.24, .32, 4), '#5d7f3a', 0, 1.86, 0, 0, PI / 4), part(tor(.16, .02), '#e8d6a8', 0, 1.8, 0, PI / 2)],
+  moon: () => [part(sph(18, 10), '#a9bd4e', 0, 1.74, 0, 0, 0, 0, .235, .17, .235), part(cyl(.025, .04, .1, 6), '#5a4a2a', 0, 1.94), ...[0, 1, 2, 3, 4, 5].map(i => part(sph(10, 6), i % 2 ? '#b9cc60' : '#a9bd4e', sin(i * PI / 3) * .25, 1.71, cos(i * PI / 3) * .25, cos(i * PI / 3) * .3, 0, -sin(i * PI / 3) * .3, .09, .035, .09))],
+  pumpkin: () => [part(tube(.38, .4, .035, 24), '#3a2a52', 0, 1.7), part(cone(.2, .55, 16), '#3a2a52', 0, 1.97, 0, .1), part(tor(.19, .028), '#e87b22', 0, 1.75, 0, PI / 2), part(rbox(.09, .08, .03, .01, 2), GOLD, 0, 1.76, .2)]};
+if (fest) {
+  body.add(smodel(HATS[fest]())); const camp = (m, a, back, s, ry = 0) => put(m, at(CAMP, a, back), ry, s), low = (m, x, z, s, ry = 0) => put(m, onG(x, z), ry, s);
+  if (fest === 'xmas') {
+    camp(snowman(), .02, 2.3, .72, .1); low(snowman(), -4.6, 95, .95, .25); low(snowman('#3f74b0'), 6.3, 94.5, .72, -.3); low(snowman(), -26, 88, 3.4, .35);
+    low(xmasTree(), 1.2, 74, 1.25); [['#c93d47', GOLD, -1.6, 78.6, 1], ['#2f8f6a', '#fff0d8', 1.6, 79.2, .8], ['#3f74b0', GOLD, 3.9, 78, 1.1]].forEach(([c, r, x, z, s]) => low(gift(c, r), x, z, s, x));
+  }
+  if (fest === 'lunar') { camp(lanterns(2.3), .02, 1.8, .8); low(lanterns(6), 0, 79, 1.5); low(lanterns(3.2), -7.5, 94, .75, .35); }
+  if (fest === 'newyear') { camp(gift('#3f74b0', GOLD), .02, 2.6, .7); low(lanterns(6), 0, 79, 1.5); }
+  if (fest === 'pumpkin') { camp(pumpkin(), .02, 2.6, .85); [[-4.8, 95, 1.1], [5.8, 94.8, .85], [7.4, 94, .6], [-1.5, 77, 2.6], [4, 78, 1.8]].forEach(([x, z, s]) => low(pumpkin(), x, z, s, -x * .04)); }
+  if (fest === 'dragon') { camp(zongzi(), .02, 2.6, .85); [[-4.8, 95, 1.1], [5.8, 94.8, .9], [0, 77, 3]].forEach(([x, z, s]) => low(zongzi(), x, z, s, -x * .04)); }
+  if (fest === 'moon') { camp(mooncake(), .02, 2.8, .8); [[-4.8, 95, .9], [5.6, 95, .7], [2.5, 77.5, 2]].forEach(([x, z, s]) => low(mooncake(), x, z, s)); low(pomelo(), -6.6, 93.4, .9); low(pomelo(), -1.5, 77, 2.1); }
+}
+/* 跨年與春節的夜晚放煙火 */
+const BO = 110, booms = (fest === 'newyear' || fest === 'lunar') && !still ? [0, 1, 2].map(i => { const m = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(BO * 3), 3)), new T.PointsMaterial({size: 2.1, map: puff('rgba(255,255,255,1)', [[128, 64, 60]]), transparent: true, depthWrite: false, blending: T.AdditiveBlending})); m.frustumCulled = false; S.add(m); return {m, t: -1 - i * 1.3, o: V(0, 0, 0), v: Array.from({length: BO}, (_, k) => { const y = 1 - 2 * (k + .5) / BO, r = Math.sqrt(1 - y * y), a = k * 2.39996; return V(cos(a) * r, y, sin(a) * r).multiplyScalar(.86 + rnd() * .22); })}; }) : [];
+
+/* ---- 碎石：偶爾從上方沿岩壁彈落，不會砸到阿德 ---- */
+const NS = 14, stoneM = new T.InstancedMesh(part(new T.IcosahedronGeometry(1, 0), '#b39a92'), vc, NS), stoneO = new T.Object3D(); stoneM.castShadow = true; stoneM.frustumCulled = false; stoneO.scale.setScalar(0); stoneO.updateMatrix(); for (let i = 0; i < NS; i++) stoneM.setMatrixAt(i, stoneO.matrix); S.add(stoneM);
+const dust = Array.from({length: 7}, () => { const s = new T.Sprite(new T.SpriteMaterial({map: mistT, transparent: true, depthWrite: false, opacity: 0})); S.add(s); return {s, k: 1}; });
+let stones = [], nextFall = 5, dustI = 0;
+function rockfall(){
+  const all = mode === 'all', big = all ? 5 : mode === 'camp' ? 1.5 : 1, y0 = mode === 'camp' ? CAMP.t * H + 9 : me.pos.y + (all ? 30 : 7), t0 = clamp(y0 / H, 0, .97), side = rnd() < .5 ? -1 : 1, r0 = max(4, radius(t0, route(t0)));
+  const a0 = (mode === 'camp' ? CAMP.a : atan2(me.pos.x - axis(me.t), me.pos.z)) + side * (all ? 13 : mode === 'camp' ? 7 : side > 0 ? 1.15 + rnd() * .3 : 1.6 + rnd() * .9) / r0;
+  stones = Array.from({length: NS}, (_, i) => ({y: y0 + rnd() * 2 * big, a: a0 + side * rnd() * (all ? 1.6 : .7) * big / r0, va: side * rnd() * .15 / r0, v: 0, h: 0, vh: 1 + rnd() * 2, s: (.05 + rnd() ** 2 * .17) * big, w: i * .09, r: rnd() * 6, big}));
+}
+let SLOW = 1;
+function fallStep(dt, time){ dt *= SLOW;
+  nextFall -= dt; if (nextFall < 0) { nextFall = 14 + rnd() * 16; if (mode === 'me' || mode === 'all' || mode === 'camp') rockfall(); }
+  if (stones.length) {
+    stones.forEach((s, i) => {
+      if (s.w > 0) s.w -= dt; else if (s.s) { s.v += 7.5 * dt * Math.sqrt(s.big); s.y -= s.v * dt; s.a += s.va * dt; s.vh -= 9 * dt; s.h += s.vh * dt; s.r += dt * 7;
+        if (s.h < 0) { s.h = 0; s.vh = (1.2 + rnd() * 2.4) * Math.sqrt(s.big); s.v *= .72; if (s.s > .1 * s.big) { const d = dust[dustI = (dustI + 1) % dust.length], t = clamp(s.y / H, 0, .98); d.k = 0; d.b = s.big; d.s.position.copy(surf(t, s.a, .5)); } }
+        if (s.y < 1 || s.y < me.pos.y - 26 * s.big) s.s = 0; }
+      const t = clamp(s.y / H, 0, .98); if (s.s && s.w <= 0) stoneO.position.copy(surf(t, s.a, s.s * .6 + s.h)).setY(s.y); stoneO.rotation.set(s.r, s.r * .7, i); stoneO.scale.setScalar(s.w > 0 ? 0 : s.s); stoneO.updateMatrix(); stoneM.setMatrixAt(i, stoneO.matrix);
+    }); stoneM.instanceMatrix.needsUpdate = true; if (stones.every(s => !s.s)) stones = [];
+  }
+  dust.forEach(d => { d.k = min(1, d.k + dt * 1.1); const z = (.6 + d.k * 1.5) * (d.b || 1); d.s.scale.set(z * 1.6, z, 1); d.s.material.opacity = d.k < 1 ? (1 - d.k) * .75 : 0; });
+}
+/* ---- 流星：晴朗夜晚，出現在鏡頭看得到的天空 ---- */
+// 從畫面座標取方向；避開主峰擋住的地方
+const skyDir = (x, y, out) => out.set(x, y, .5).unproject(C).sub(C.position).normalize();
+const blocked = d => { const s = ((2.5 - C.position.x) * d.x - C.position.z * d.z) / max(d.x * d.x + d.z * d.z, 1e-4), x = C.position.x + d.x * s - 2.5, z = C.position.z + d.z * s, y = C.position.y + d.y * s; return s > 0 && hypot(x, z) < 62 && y < 175; };
+let nextMet = 2.5, met = 1; const metA = V(0, 1, 0), metB = V(0, 1, 0);
+function meteor(dt){
+  const U = post.uniforms, ok = night > .5 && !still && wx.rain + wx.storm < .3; nextMet -= dt;
+  if (ok && nextMet < 0) { nextMet = rnd() < .3 ? .5 : 3 + rnd() * 6; met = 0;
+    for (let k = 0; k < 14; k++) { const s = rnd() < .5 ? -1 : 1, L = .5 + rnd() * .35, x = rnd() * 1.7 - .85, y = .5 + rnd() * .45; skyDir(x, y, metA); skyDir(x + s * L, y - L * (.3 + rnd() * .25), metB); if (!blocked(metA) && !blocked(metB)) break; } }
+  met = min(1, met + dt / .95); U.met.value = ok ? sin(met * PI) : 0; const h = min(1, met * 1.15), t = max(0, h - .7); U.ma.value.lerpVectors(metA, metB, h).normalize(); U.mb.value.lerpVectors(metA, metB, t).normalize();
+}
+function extras(dt, time){
+  meteor(dt); if (still) return; fallStep(dt, time);
+  blinks.forEach(m => m.material.color.setScalar(.45 + .75 * (.5 + .5 * sin(time * 2.6 + m.userData.k * 2.1))));
+  booms.forEach((b, i) => { b.t += dt / 2.3; if (b.t > 1.15) { b.t = -rnd() * .8; b.on = false; } b.m.visible = b.t > 0 && night > .5; if (!b.m.visible) return;
+    if (!b.on) { b.on = true; for (let k = 0; k < 10; k++) { skyDir(rnd() * 1.6 - .8, .3 + rnd() * .5, b.o); if (!blocked(b.o)) break; } b.o.multiplyScalar(330).add(C.position); b.m.material.color.set(['#ff6a4a', '#ffd35a', '#7fd0ff', '#ff8ad0', '#9dff9a'][floor(rnd() * 5)]).multiplyScalar(2); b.r = 26 + rnd() * 16; }
+    const e = 1 - (1 - min(1, b.t)) ** 3, p = b.m.geometry.attributes.position; b.v.forEach((v, k) => p.setXYZ(k, b.o.x + v.x * b.r * e, b.o.y + v.y * b.r * e - b.t * b.t * 9, b.o.z + v.z * b.r * e)); p.needsUpdate = true; b.m.material.opacity = max(0, 1 - b.t) ** .7; b.m.material.size = 13 * (1 - b.t * .5); });
+}
+
+
+
 let last = 0, slow = 0, frames = 0;
 function frame(ms){
   requestAnimationFrame(frame);
   const raw = last ? (ms - last) / 1000 : 0, dt = min(raw, .1), time = ms / 1000; last = ms; frames++;
   // 裝置跟不上時自動降低解析度
   if (raw > 0 && raw < .5) { slow = lerp(slow, raw, .05); if (frames % 60 === 0 && slow > .03 && ratio > .7) { ratio = max(.7, ratio * .82); size(); } }
-  lightUp(time, frames < 3 ? 0 : dt); moveMe(dt, time); moveCam(dt, time);
+  lightUp(time, frames < 3 ? 0 : dt); moveMe(dt, time); moveCam(dt, time); C.updateMatrixWorld(); extras(dt, time);
   if (!still || frames < 3) {
     const p = flag.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = flag0[i * 3]; p.setZ(i, sin(x * 1.9 - time * (6 + wx.storm * 9)) * (.22 + wx.storm * .16) * min(1, x)); p.setY(i, flag0[i * 3 + 1] + sin(x * 1.4 - time * 5) * .07 * x); } p.needsUpdate = true;
     for (const s of mist) { const m = s.userData, a = m.a + time * m.v + (m.sea === undefined ? 0 : sin(time * .05 + m.sea) * .035); s.position.set(sin(a) * m.r, m.y, cos(a) * m.r); s.material.opacity = (m.o || .5) * ss(14, 45, s.position.distanceTo(C.position)); }
@@ -791,7 +904,7 @@ async function quote(){
     if (good(n) && n.date >= q.date) { const changed = n.date !== q.date || n.close !== q.close; q = n; store.set('gw-quote', n); if (changed) show(); }
   } catch { /* 連不上時保留目前資料，畫面上有收盤日期 */ }
 }
-$('avg').textContent = nf(CONFIG.avg, 2) + ' 元'; $('goal').textContent = nf(TOP, 2) + ' 元';
+$('fest').textContent = view.fest || ''; $('avg').textContent = nf(CONFIG.avg, 2) + ' 元'; $('goal').textContent = nf(TOP, 2) + ' 元';
 show(); quote();
 // 台股平日 13:30 收盤；今天的資料還沒到之前，每 10 分鐘看一次
 setInterval(() => { const t = tw(), m = t.getUTCHours() * 60 + t.getUTCMinutes(), wd = t.getUTCDay(); if (!document.hidden && wd > 0 && wd < 6 && m >= 815 && q.date < t.toISOString().slice(0, 10)) quote(); }, 6e5);
