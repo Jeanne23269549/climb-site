@@ -1,0 +1,64 @@
+-- 山腳加油團的共享留言。整份貼到 Supabase 的 SQL Editor 執行一次。
+-- 訪客只能透過下面三個函式讀取、留言、按愛心，不能直接改資料表。
+-- 要刪除不當留言：Supabase 後台 Table Editor → cheers → 選取該列 → Delete。
+
+create table if not exists public.cheers (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('hiker','dog','bunny','bear','penguin')),
+  color text not null check (color in ('mustard','berry','orange','grass','lake','sky','lavender','latte','snow')),
+  acc text not null check (acc in ('beanie','scarf','shades','bow','muffs','flag')),
+  face text not null check (face in ('happy','laugh','wink','fired')),
+  name text not null check (char_length(name) between 1 and 12),
+  text text not null check (char_length(text) between 1 and 100),
+  at timestamptz not null default now()
+);
+create table if not exists public.cheer_hearts (
+  cheer_id bigint not null references public.cheers(id) on delete cascade,
+  who text not null check (who ~ '^[0-9a-f]{32}$'),
+  primary key (cheer_id, who)
+);
+-- 防洗版用，只存雜湊後的來源，一天後清除
+create table if not exists public.cheer_throttle (src text not null, at timestamptz not null default now());
+create index if not exists cheer_throttle_at on public.cheer_throttle (at);
+
+alter table public.cheers enable row level security;
+alter table public.cheer_hearts enable row level security;
+alter table public.cheer_throttle enable row level security;
+revoke all on public.cheers, public.cheer_hearts, public.cheer_throttle from anon, authenticated;
+
+create or replace function public.list_cheers(n int default 200) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('total', (select count(*) from public.cheers), 'items', coalesce((
+    select json_agg(json_build_object('id', c.id, 'kind', c.kind, 'color', c.color, 'acc', c.acc, 'face', c.face, 'name', c.name, 'text', c.text,
+      'at', (extract(epoch from c.at) * 1000)::bigint, 'hearts', (select count(*) from public.cheer_hearts h where h.cheer_id = c.id)) order by c.id)
+    from (select * from public.cheers order by id desc limit least(greatest(n, 1), 200)) c), '[]'::json));
+$$;
+
+-- 每個來源：每分鐘最多 3 則、每天最多 40 則；全站每分鐘最多 60 則
+create or replace function public.add_cheer(p_kind text, p_color text, p_acc text, p_face text, p_name text, p_text text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare h json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json; s text; new_id bigint;
+begin
+  s := md5('climb' || coalesce(h->>'cf-connecting-ip', split_part(h->>'x-forwarded-for', ',', 1), ''));
+  perform pg_advisory_xact_lock(6488);
+  delete from public.cheer_throttle where at < now() - interval '1 day';
+  if (select count(*) from public.cheer_throttle where src = s and at > now() - interval '1 minute') >= 3
+    or (select count(*) from public.cheer_throttle where src = s) >= 40
+    or (select count(*) from public.cheer_throttle where at > now() - interval '1 minute') >= 60 then
+    raise exception 'slow down';
+  end if;
+  insert into public.cheer_throttle (src) values (s);
+  insert into public.cheers (kind, color, acc, face, name, text) values (p_kind, p_color, p_acc, p_face, btrim(p_name), btrim(p_text)) returning id into new_id;
+  return new_id;
+end $$;
+
+create or replace function public.set_heart(cheer bigint, who text, liked boolean) returns int
+language plpgsql security definer set search_path = '' as $$
+begin
+  if liked then insert into public.cheer_hearts (cheer_id, who) values (cheer, set_heart.who) on conflict do nothing;
+  else delete from public.cheer_hearts x where x.cheer_id = cheer and x.who = set_heart.who; end if;
+  return (select count(*) from public.cheer_hearts x where x.cheer_id = cheer);
+end $$;
+
+revoke all on function public.list_cheers(int), public.add_cheer(text,text,text,text,text,text), public.set_heart(bigint,text,boolean) from public;
+grant execute on function public.list_cheers(int), public.add_cheer(text,text,text,text,text,text), public.set_heart(bigint,text,boolean) to anon, authenticated;
