@@ -137,7 +137,7 @@ dialog::backdrop{background:#0b0a14b8}
  <section class="hud" aria-label="股價與進度">
   <header><h2>阿德的環球晶之旅</h2><p class="sub" id="when" role="status">正在讀取收盤價</p></header>
   <div class="now"><b id="close"></b><span id="chg"></span></div>
-  <dl><div><dt>翻倍價</dt><dd id="goal"></dd></div><div><dt>爬升進度</dt><dd id="prog"></dd></div></dl>
+  <dl><div><dt>阿德均價</dt><dd id="avg"></dd></div><div><dt>翻倍價</dt><dd id="goal"></dd></div><div><dt>爬升進度</dt><dd id="prog"></dd></div></dl>
   <div class="bar"><i id="bar"></i></div>
   <div class="acts"><button type="button" class="go" id="stick">貼便條紙</button><button type="button" id="wall">看便條紙<span id="nn"></span></button></div>
   <details id="own" hidden open><summary>阿德專用</summary>
@@ -602,7 +602,7 @@ function tap(x, y){
 
 /* ---- 標記 ---- */
 function mark(cls, text){ const e = document.createElement('div'), i = document.createElement('i'); e.className = 'mark ' + cls; i.textContent = text; e.append(i); $('marks').append(e); return e; }
-const tags = [['', `翻倍價 ${nf(TOP, 2)} 元`, () => dblP.clone().add(V(0, 7.4, 0)), DBL.a], ['', '大本營 回本線', () => campP.clone().add(V(-2, 3.4, 0)), 0], ['', '攻頂營', () => highP.clone().add(V(0, 1.9, 0)), HIGH.a], ['me', '', () => me.pos.clone().addScaledVector(UP, 2.15 * K + .1), null]]
+const tags = [['', `翻倍價 ${nf(TOP, 2)} 元`, () => dblP.clone().add(V(0, 7.4, 0)), DBL.a], ['', `阿德均價 ${nf(CONFIG.avg, 2)} 元`, () => campP.clone().add(V(-2, 3.4, 0)), 0], ['', '攻頂營', () => highP.clone().add(V(0, 1.9, 0)), HIGH.a], ['me', '', () => me.pos.clone().addScaledVector(UP, 2.15 * K + .1), null]]
   .map(([c, t, p, a]) => ({el: mark(c, t), p, a}));
 const mePriceTag = () => { tags[3].el.firstChild.textContent = pf(me.price) + ' 元'; };
 function pin(el, p, show){
@@ -791,7 +791,7 @@ async function quote(){
     if (good(n) && n.date >= q.date) { const changed = n.date !== q.date || n.close !== q.close; q = n; store.set('gw-quote', n); if (changed) show(); }
   } catch { /* 連不上時保留目前資料，畫面上有收盤日期 */ }
 }
-$('goal').textContent = nf(TOP, 2) + ' 元';
+$('avg').textContent = nf(CONFIG.avg, 2) + ' 元'; $('goal').textContent = nf(TOP, 2) + ' 元';
 show(); quote();
 // 台股平日 13:30 收盤；今天的資料還沒到之前，每 10 分鐘看一次
 setInterval(() => { const t = tw(), m = t.getUTCHours() * 60 + t.getUTCMinutes(), wd = t.getUTCDay(); if (!document.hidden && wd > 0 && wd < 6 && m >= 815 && q.date < t.toISOString().slice(0, 10)) quote(); }, 6e5);
