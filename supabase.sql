@@ -62,3 +62,46 @@ end $$;
 
 revoke all on function public.list_cheers(int), public.add_cheer(text,text,text,text,text,text), public.set_heart(bigint,text,boolean) from public;
 grant execute on function public.list_cheers(int), public.add_cheer(text,text,text,text,text,text), public.set_heart(bigint,text,boolean) to anon, authenticated;
+
+-- ===== 便條紙 =====
+-- 要刪除不當塗鴉：Table Editor → notes → 用網站上顯示的編號（id）找到該列 → Delete。
+create table if not exists public.notes (
+  id bigint generated always as identity primary key,
+  name text not null check (char_length(name) between 1 and 12),
+  text text not null default '' check (char_length(text) <= 40),
+  paper text not null check (paper in ('yellow','pink','blue','green','orange','white')),
+  strokes jsonb not null check (jsonb_typeof(strokes) = 'array' and jsonb_array_length(strokes) <= 80 and length(strokes::text) <= 20000),
+  spot real[] not null check (cardinality(spot) = 6 and -3 <= all (spot) and 3 >= all (spot)),
+  at timestamptz not null default now(),
+  check (text <> '' or jsonb_array_length(strokes) > 0)
+);
+alter table public.notes enable row level security;
+revoke all on public.notes from anon, authenticated;
+
+-- 只傳回還沒拿過的便條紙，加上目前仍存在的編號（讓已刪除的從畫面消失）
+create or replace function public.list_notes(after bigint default 0) returns json
+language sql stable security definer set search_path = '' as $$
+  with n as (select * from public.notes order by id desc limit 100)
+  select json_build_object('total', (select count(*) from public.notes), 'ids', coalesce((select json_agg(id order by id) from n), '[]'::json),
+    'items', coalesce((select json_agg(json_build_object('id', id, 'name', name, 'text', text, 'paper', paper, 'strokes', strokes, 'spot', spot, 'at', (extract(epoch from at) * 1000)::bigint) order by id) from n where id > after), '[]'::json));
+$$;
+
+create or replace function public.add_note(p_name text, p_text text, p_paper text, p_strokes jsonb, p_spot real[]) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare h json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json; s text; new_id bigint;
+begin
+  s := md5('climb' || coalesce(h->>'cf-connecting-ip', split_part(h->>'x-forwarded-for', ',', 1), ''));
+  perform pg_advisory_xact_lock(6488);
+  delete from public.cheer_throttle where at < now() - interval '1 day';
+  if (select count(*) from public.cheer_throttle where src = s and at > now() - interval '1 minute') >= 3
+    or (select count(*) from public.cheer_throttle where src = s) >= 40
+    or (select count(*) from public.cheer_throttle where at > now() - interval '1 minute') >= 60 then
+    raise exception 'slow down';
+  end if;
+  insert into public.cheer_throttle (src) values (s);
+  insert into public.notes (name, text, paper, strokes, spot) values (btrim(p_name), btrim(p_text), p_paper, p_strokes, p_spot) returning id into new_id;
+  return new_id;
+end $$;
+
+revoke all on function public.list_notes(bigint), public.add_note(text,text,text,jsonb,real[]) from public;
+grant execute on function public.list_notes(bigint), public.add_note(text,text,text,jsonb,real[]) to anon, authenticated;
